@@ -6,7 +6,8 @@ import { schemas, useStateStore } from "@waidrin/engine";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { getDeviceBackend } from "../backends";
-import { Card, Heading, Label, Muted, styles } from "../components/ui";
+import { Button, Card, Heading, Label, Muted, styles } from "../components/ui";
+import { updateDirectorNow } from "../game/runner";
 import { useGameExtras, useRuntime } from "../game/store";
 import { useSettings } from "../settings/store";
 import { colors, spacing } from "../theme";
@@ -28,6 +29,17 @@ export default function Debug() {
   return (
     <ScrollView contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(12) }}>
       <Heading>{t("debug.title")}</Heading>
+      <Card>
+        <Label>{t("director.debugTitle")}</Label>
+        <Muted>
+          {extras.director?.plan
+            ? t("director.debugMeta", { turn: extras.director.updatedTurn, reason: extras.director.reason || "?", tokens: Math.ceil(extras.director.plan.length / 3) })
+            : t("director.none")}
+        </Muted>
+        {runtime.lastDirectorError ? <Text style={{ color: colors.red }}>{runtime.lastDirectorError}</Text> : null}
+        {extras.director?.plan ? <Text style={[styles.text, { fontSize: 13, fontFamily: "monospace" }]}>{extras.director.plan}</Text> : null}
+        <Button title={t("director.updateNow")} variant="secondary" disabled={runtime.busy || events.length === 0} onPress={() => updateDirectorNow().catch(() => undefined)} />
+      </Card>
       <Card>
         <Label>{t("debug.machine")}</Label>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}>

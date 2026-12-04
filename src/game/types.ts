@@ -142,6 +142,8 @@ export interface GameExtrasData {
    * Missing = off. Never imported from a ZIP / sync: imported games start with tools off.
    */
   toolsEnabled?: boolean;
+  /** v0.6: Director Mode plan (private; exported as director.json, synced with the game). */
+  director?: import("./director").DirectorState;
 }
 
 export type StyleLength = "default" | "short" | "medium" | "long";
@@ -222,6 +224,8 @@ export interface MemorySettings {
   scanDepth: number;
   /** v0.5: how many times activated entries may activate others (0 = off). */
   recursionDepth?: number;
+  /** v0.6: dedupe + compress the layers with the model when they get close to their budgets. */
+  smartCompress?: boolean;
 }
 
 export const DEFAULT_MEMORY_SETTINGS: MemorySettings = {
@@ -236,4 +240,5 @@ export const DEFAULT_MEMORY_SETTINGS: MemorySettings = {
   maxShare: 0.4,
   scanDepth: 4,
   recursionDepth: 2,
+  smartCompress: true,
 };

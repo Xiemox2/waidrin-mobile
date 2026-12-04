@@ -28,7 +28,7 @@ export function updateExtras(fn: (e: GameExtrasData) => GameExtrasData): void {
   useGameExtras.setState(fn(useGameExtras.getState()), true);
 }
 
-export type AppStepId = StepId | "consolidatingMemory" | "retrievingMemory" | "researching";
+export type AppStepId = StepId | "consolidatingMemory" | "retrievingMemory" | "researching" | "directing" | "compressingMemory";
 
 /** Non-persisted runtime info (what the state machine is doing; debug panel). */
 export interface RuntimeState {
@@ -36,6 +36,8 @@ export interface RuntimeState {
   stepId: AppStepId | null;
   lastInjection: (Injection & { at: number }) | null;
   lastConsolidationError: string;
+  /** v0.6: last Director Mode error (Debug). */
+  lastDirectorError: string;
   currentSaveId: string | null;
   currentSaveName: string;
   lastAutosave: number;
@@ -52,6 +54,7 @@ export const useRuntime = create<RuntimeState>()(() => ({
   stepId: null,
   lastInjection: null,
   lastConsolidationError: "",
+  lastDirectorError: "",
   currentSaveId: null,
   currentSaveName: "",
   lastAutosave: 0,

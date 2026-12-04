@@ -8,9 +8,10 @@ import { Alert, ScrollView, Text, View } from "react-native";
 import { CommitField } from "../components/CommitField";
 import { confirmDestructive, errorMessage } from "../components/confirm";
 import { ProcessingOverlay } from "../components/Overlays";
-import { Button, Card, Field, Heading, Label, Muted, styles } from "../components/ui";
+import { Button, Card, Field, Heading, Label, Muted, NumberField, Toggle, styles } from "../components/ui";
 import { effectiveBudgets, memoryTokenUsage, registerCategory } from "../game/memory";
-import { consolidateNow } from "../game/runner";
+import { compressMemoryNow, consolidateNow } from "../game/runner";
+import type { DirectorSettings } from "../game/director";
 import { updateExtras, useGameExtras, useRuntime } from "../game/store";
 import { approxTokens } from "../game/text";
 import { useSettings } from "../settings/store";
@@ -35,6 +36,21 @@ export default function Memory() {
 
   const setMemory = (patch: Partial<typeof extras.memory>) =>
     updateExtras((e) => ({ ...e, memory: { ...e.memory, ...patch } }));
+
+  const director = useSettings((s) => s.director);
+  const update = useSettings((s) => s.update);
+  const setDirector = (patch: Partial<DirectorSettings>) => update((s) => ({ director: { ...s.director, ...patch } }));
+  const compress = async () => {
+    setProgress(0);
+    try {
+      const changed = await compressMemoryNow((_a, _b, count) => setProgress(count));
+      Alert.alert(t("memory.compressTitle"), changed.length ? t("memory.compressed", { layers: changed.join(", ") }) : t("memory.compressedNothing"));
+    } catch (e) {
+      Alert.alert(t("common.error"), errorMessage(e));
+    } finally {
+      setProgress(null);
+    }
+  };
 
   const consolidate = async () => {
     setProgress(0);
@@ -75,6 +91,23 @@ export default function Memory() {
         {lastError ? <Text style={{ color: colors.red, marginTop: 6 }}>{t("memory.lastError", { error: lastError })}</Text> : null}
         <Button title={t("memory.consolidateNow")} onPress={consolidate} disabled={busy || events.length === 0} />
         <Muted>{t("memory.budgetsHint")}</Muted>
+      </Card>
+
+      <Card>
+        <Text style={[styles.heading, { fontSize: 20 }]}>{t("memory.compressTitle")}</Text>
+        <Muted>{t("memory.compressHint")}</Muted>
+        <Toggle label={t("memory.smartCompress")} value={settings.smartCompress !== false} onChange={(smartCompress) => update((s) => ({ memory: { ...s.memory, smartCompress } }))} />
+        <Button title={t("memory.compressNow")} variant="secondary" onPress={compress} disabled={busy || events.length === 0} />
+      </Card>
+
+      <Card>
+        <Text style={[styles.heading, { fontSize: 20 }]}>{t("director.title")}</Text>
+        <Muted>{t("director.intro")}</Muted>
+        <Toggle label={t("director.enabled")} value={director.enabled} onChange={(enabled) => setDirector({ enabled })} />
+        <NumberField label={t("director.every")} value={director.every} onChange={(n) => setDirector({ every: Math.max(1, Math.min(50, n)) })} />
+        <NumberField label={t("director.budget")} value={director.budget} onChange={(n) => setDirector({ budget: Math.max(200, Math.min(3000, n)) })} />
+        <Toggle label={t("director.turningPoints")} value={director.turningPoints} onChange={(turningPoints) => setDirector({ turningPoints })} />
+        <Muted>{extras.director?.plan ? t("director.status", { turn: extras.director.updatedTurn, tokens: Math.ceil(extras.director.plan.length / 3) }) : t("director.none")}</Muted>
       </Card>
 
       <Card>

@@ -48,7 +48,7 @@ export function exportGameZip(opts: {
 }): Uint8Array {
   const { engine, extras } = opts.data;
   const { events, actions, characters, protagonist, apiKey: _key, ...state } = engine;
-  const { memory, lorebook, cards, protagonistCardId, timeline, images, style, ...counters } = extras;
+  const { memory, lorebook, cards, protagonistCardId, timeline, images, style, director, toolsEnabled: _tools, ...counters } = extras;
   const scenes = events
     .filter((e) => e.type === "location_change" && e.summary)
     .map((e) => ({ location: engine.locations[(e as { locationIndex: number }).locationIndex]?.name ?? "", summary: (e as { summary?: string }).summary }));
@@ -75,6 +75,8 @@ export function exportGameZip(opts: {
     "vectors.json": json(opts.vectorStore ?? emptyVectorStore()),
     "config.json": json({ style: style ?? null }),
     "branches.json": json(timeline ?? null),
+    // v0.6: Director Mode plan (private notes; travel with the game and LAN sync).
+    "director.json": json(director ?? null),
     "images/index.json": json(images ?? []),
   };
   for (const img of opts.images) files[`images/${img.file}`] = img.bytes;
@@ -146,6 +148,8 @@ export function importGameZip(bytes: Uint8Array, options: ImportOptions = DEFAUL
   };
   if (!extras.memory || !Array.isArray(extras.memory.macro)) throw new Error("memory.json is damaged");
   if (config.style) extras.style = config.style;
+  const director = readJson<GameExtrasData["director"] | null>(files, "director.json", false);
+  if (director && typeof director.plan === "string") extras.director = director;
   if (options.branches) {
     const timeline = readJson<GameExtrasData["timeline"] | null>(files, "branches.json", false);
     if (timeline) extras.timeline = timeline;

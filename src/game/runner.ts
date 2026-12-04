@@ -5,6 +5,9 @@
 // v0.5: vector memory (retrieval before a turn, indexing after it), advanced World Info
 // (timers, "end" position through getPromptSuffix) and the game-mode tools step.
 
+import { narrationPluginText } from "../plugins/store";
+import { applyCompression, buildCompressionPrompt, CompressionSchema, compressionNeeded, dedupeMemory } from "./compression";
+import { applyDirectorPlan, buildDirectorPrompt, DirectorSchema, type DirectorReason, directorDue, directorInjection, stripDirectorLeak } from "./director";
 import { gameAvatarInstructions } from "../avatar/prompt";
 import { getBackend, getState, next, setEngineHooks } from "@waidrin/engine";
 import { throttle } from "lodash";
@@ -37,14 +40,14 @@ export function installEngineHooks(): void {
       const notes = toolNotes ? `Notes looked up for this turn:\n\n${toolNotes}` : "";
       if (!settings.memoryEnabled && !settings.loreEnabled) {
         useRuntime.setState({ lastInjection: null });
-        return [ragText ? `Earlier moments of this story related to what is happening now:\n\n${ragText}` : "", notes].filter(Boolean).join("\n\n");
+        return [directorFor(promptText), ragText ? `Earlier moments of this story related to what is happening now:\n\n${ragText}` : "", notes].filter(Boolean).join("\n\n");
       }
       const extras = getExtras();
       const injection = buildInjection(extras, settings, state.inputLength, buildScanText(state.events, settings.scanDepth, promptText), { ragText });
       useRuntime.setState({ lastInjection: { ...injection, at: Date.now() } });
       // Sticky / cooldown timers changed: keep them with the game.
       if (JSON.stringify(injection.timers) !== JSON.stringify(extras.loreTimers ?? {})) updateExtras((e) => ({ ...e, loreTimers: injection.timers }));
-      return [injection.text, notes].filter(Boolean).join("\n\n");
+      return [directorFor(promptText), injection.text, notes].filter(Boolean).join("\n\n");
     },
     // v0.5: World Info entries with position "end" (computed by the getPromptExtras call above).
     getPromptSuffix: () => useRuntime.getState().lastInjection?.endText ?? "",
@@ -57,7 +60,7 @@ export function installEngineHooks(): void {
     // v0.4: never ask gender/race; a generated protagonist is "human", the model picks the gender.
     getProtagonistDescriptor: () => "human (you choose the gender)",
     // v0.5.1: plus the avatar-tag instructions (expressions the sprite packs offer) in VN mode.
-    getNarrationStyle: () => [buildStyleText(getExtras().style), gameAvatarInstructions()].filter(Boolean).join("\n\n"),
+    getNarrationStyle: () => [buildStyleText(getExtras().style), gameAvatarInstructions(), narrationPluginText()].filter(Boolean).join("\n\n"),
   });
 }
 
@@ -100,6 +103,7 @@ export async function runNext(action?: string, onProgress?: ProgressFn): Promise
     if (from === "chat") await afterTurn(progress, action ?? "");
     else if (getState().view === "chat") {
       // The story just started: first checkpoint (time travel back to the beginning).
+      await updateDirector(progress, "start");
       checkpoint("");
       queueAutoImages();
       void indexCurrentGame();
@@ -140,6 +144,7 @@ function checkpoint(label: string): void {
 }
 
 async function afterTurn(progress: ProgressFn, action: string): Promise<void> {
+  cleanLastNarration();
   const settings = getSettings().memory;
   updateExtras((e) => captureSceneSummaries({ ...e, turn: e.turn + 1 }, getState(), settings, lang()));
   const extras = getExtras();
@@ -152,6 +157,15 @@ async function afterTurn(progress: ProgressFn, action: string): Promise<void> {
       useRuntime.setState({ lastConsolidationError: message || "?" });
     }
   }
+  if (settings.smartCompress !== false) {
+    try {
+      await compressMemory(progress, false);
+    } catch (error) {
+      useRuntime.setState({ lastConsolidationError: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  const due = directorDue(getExtras().director, getState(), getExtras().turn, getSettings().director);
+  if (due) await updateDirector(progress, due);
   checkpoint(action);
   queueAutoImages();
   void indexCurrentGame();
@@ -177,6 +191,88 @@ async function consolidate(progress: ProgressFn): Promise<void> {
     useRuntime.setState({ lastConsolidationError: "" });
   } finally {
     onToken.cancel();
+  }
+}
+
+// --- v0.6 Director Mode ------------------------------------------------------------------
+
+/** The director's notes, only for the narration prompt (the engine's other prompts don't get them). */
+function directorFor(promptText: string): string {
+  if (!/Narrate what happens next/.test(promptText)) return "";
+  return directorInjection(getExtras().director, getSettings().director);
+}
+
+/** A narration must never show the notes: removes anything that leaked (rare, but possible). */
+function cleanLastNarration(): void {
+  const state = getState();
+  const last = state.events[state.events.length - 1];
+  if (last?.type !== "narration") return;
+  const clean = stripDirectorLeak(last.text);
+  if (clean !== last.text) {
+    state.set((s) => {
+      const e = s.events[s.events.length - 1];
+      if (e?.type === "narration") e.text = clean;
+    });
+  }
+}
+
+/** Refreshes the plan. Never throws (a failed plan never costs the turn). */
+async function updateDirector(progress: ProgressFn, reason: DirectorReason): Promise<void> {
+  const s = getSettings().director;
+  if (!s.enabled) return;
+  const onToken = throttle((_t: string, count: number) => progress("", "", count, "directing"), 200, { leading: true, trailing: true });
+  progress("", "", 0, "directing");
+  try {
+    const plan = await getBackend().getObject(buildDirectorPrompt(getState(), getExtras(), s.budget, lang()), DirectorSchema, onToken);
+    updateExtras((e) => applyDirectorPlan(e, plan, getState(), reason, s));
+    useRuntime.setState({ lastDirectorError: "" });
+  } catch (error) {
+    useRuntime.setState({ lastDirectorError: error instanceof Error ? error.message : String(error) });
+  } finally {
+    onToken.cancel();
+  }
+}
+
+/** Debug screen: "Update the plan now". */
+export async function updateDirectorNow(onProgress?: ProgressFn): Promise<void> {
+  activateBackend();
+  setBusy(1);
+  try {
+    await updateDirector(wrapProgress(onProgress), "manual");
+  } finally {
+    setBusy(-1);
+  }
+}
+
+// --- v0.6 smart memory compression -------------------------------------------------------
+
+/** Dedupe always; the model only when a layer is still close to its budget (or `force`). */
+async function compressMemory(progress: ProgressFn, force: boolean): Promise<string[]> {
+  const settings = getSettings().memory;
+  updateExtras((e) => ({ ...e, memory: dedupeMemory(e.memory) }));
+  const memory = getExtras().memory;
+  const need = force ? { macro: true, recent: true } : compressionNeeded(memory, settings);
+  if (!need.macro && !need.recent) return [];
+  const onToken = throttle((_t: string, count: number) => progress("", "", count, "compressingMemory"), 200, { leading: true, trailing: true });
+  progress("", "", 0, "compressingMemory");
+  try {
+    const result = await getBackend().getObject(buildCompressionPrompt(memory, need, settings, lang()), CompressionSchema, onToken);
+    const applied = applyCompression(getExtras().memory, result, { factsCategory: i18n.t("memory.keyFacts"), turn: getExtras().turn });
+    if (applied.changed.length > 0) updateExtras((e) => ({ ...e, memory: applied.memory }));
+    return applied.changed;
+  } finally {
+    onToken.cancel();
+  }
+}
+
+/** Memory screen: "Compress now". Throws so the UI can show the error. */
+export async function compressMemoryNow(onProgress?: ProgressFn): Promise<string[]> {
+  activateBackend();
+  setBusy(1);
+  try {
+    return await compressMemory(wrapProgress(onProgress), true);
+  } finally {
+    setBusy(-1);
   }
 }
 

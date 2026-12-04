@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // App settings (backend configuration, languages). Secrets live in ./secrets.ts.
 
+import { type AppearanceSettings, DEFAULT_APPEARANCE } from "../theme";
+import { type BackupSettings, DEFAULT_BACKUP_SETTINGS } from "../game/backup";
+import { DEFAULT_DIRECTOR_SETTINGS, type DirectorSettings } from "../game/director";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { StructuredOutputMode, TokenLimitParam } from "@waidrin/engine";
 import { create } from "zustand";
@@ -156,6 +159,12 @@ export interface SettingsState {
   /** v0.5: visual novel mode. */
   vn: VnSettings;
   avatar: AvatarSettings;
+  /** v0.6: Director Mode. */
+  director: DirectorSettings;
+  /** v0.6: automatic backups. */
+  backup: BackupSettings;
+  /** v0.6: theme, accent, text size, fonts, VN layout. */
+  appearance: AppearanceSettings;
   /** v0.5: LAN sync (this device as a server / client). */
   sync: SyncSettings;
   update: (fn: (s: SettingsState) => Partial<SettingsState>) => void;
@@ -217,6 +226,9 @@ export const defaultSettings: Omit<SettingsState, "update"> = {
   gameTools: DEFAULT_GAME_TOOLS,
   vn: DEFAULT_VN_SETTINGS,
   avatar: DEFAULT_AVATAR_SETTINGS,
+  director: DEFAULT_DIRECTOR_SETTINGS,
+  backup: DEFAULT_BACKUP_SETTINGS,
+  appearance: DEFAULT_APPEARANCE,
   sync: DEFAULT_SYNC_SETTINGS,
 };
 
@@ -246,6 +258,9 @@ export const useSettings = create<SettingsState>()(
           gameTools: normalizeToolsDefault({ ...current.gameTools, ...(p.gameTools ?? {}) }),
           vn: { ...current.vn, ...(p.vn ?? {}) },
           avatar: { ...current.avatar, ...(p.avatar ?? {}) },
+          director: { ...current.director, ...(p.director ?? {}) },
+          backup: { ...current.backup, ...(p.backup ?? {}) },
+          appearance: { ...current.appearance, ...(p.appearance ?? {}) },
           sync: { ...current.sync, ...(p.sync ?? {}) },
         };
       },
