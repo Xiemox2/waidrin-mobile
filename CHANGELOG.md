@@ -2,6 +2,19 @@
 
 Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
+## v0.4.1 — Nightmare Mobile y orquestación de imágenes
+
+### Nuevo
+- **Nightmare Mobile** como motor de imágenes: su API local (puerto 8820, token, capa Automatic1111). Checkpoint y progreso; sin LoRAs `<lora:>` ni hires fix.
+- **Orquestación automática** con Local Dream / Nightmare en el mismo teléfono: libera el modelo de texto (llama.rn), abre la app si su servidor no responde, espera con tiempo límite, genera, intenta volver y recarga el modelo (siguiente turno o al momento). Opciones en ☰ → Imágenes.
+- Local Dream **modo host** (opcional): elegir y cargar el modelo desde Waidrin (`/models`, `/select`, `/status` en el puerto 8808).
+- `<queries>` de Android 11+ para `io.github.xororz.localdream` y `com.abrah.nightmare` (plugin de Expo).
+- Errores claros: app no instalada (con su página oficial de descarga), servidor sin respuesta, fallo al cargar el modelo, fallo al recargar el modelo de texto.
+- Pruebas con simulaciones (`tests/v041.test.ts`).
+
+### Límites
+- Ninguna de las dos apps tiene un intent para arrancar su servidor o cargar un modelo; volver a Waidrin depende de Android. No probado en el teléfono.
+
 ## v0.4.0 — Fase 3 (imágenes, grupos, voz, estilo, ramas, ZIP)
 
 ### Arreglado

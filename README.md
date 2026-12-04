@@ -5,7 +5,7 @@ Hecho con React Native + Expo. En español y en inglés desde el inicio.
 
 > Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
-Estado: **v0.4.0** (Fase 3: imágenes, chats de grupo, voz, estilo, ramas y ZIP), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
+Estado: **v0.4.1** (Fase 3 + Nightmare Mobile y orquestación de imágenes), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
 
 [English below](#english)
 
@@ -37,6 +37,35 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 - **Embebido:** llama.cpp corre dentro de la app. Un *registro de runtimes* (`src/backends/device/registry.ts`) permite agregar otros después (otra compilación de llama.cpp, QNN/Hexagon, etc.).
 
 **llama.cpp actualizable:** la versión de llama.cpp es la que trae el paquete `llama.rn`. Para actualizarla se cambia la versión en `package.json` y GitHub Actions compila un APK nuevo. La versión exacta se ve en *Ajustes → Motor de IA → En el teléfono*.
+
+## v0.4.1: Nightmare Mobile y orquestación con las apps de imágenes
+
+### Nightmare Mobile como motor de imágenes (☰ → Imágenes → Nightmare)
+- [Nightmare Mobile](https://github.com/AbrahamPaulJ/nightmare-mobile) (paquete `com.abrah.nightmare`) parte del servidor NPU de Local Dream, pero **su API no es la misma**: tiene una **API local propia** en el puerto **8820**, apagada por defecto, con **token**, y una capa compatible con **Automatic1111** (`POST /sdapi/v1/txt2img`, `GET /sdapi/v1/sd-models`, `GET /sdapi/v1/progress`; `GET /info` sin token). Fuente: su `guide/pages/reference/api.md` y `app/.../api/A1111.kt`.
+- Actívala una vez en Nightmare: **Settings → Advanced → API → Listen on the local network**. Copia el token en Waidrin (se guarda cifrado). URL en el mismo teléfono: `http://127.0.0.1:8820`. Si la dejas encendida, Nightmare la vuelve a arrancar cada vez que se abre.
+- Checkpoint: sí (`override_settings.sd_model_checkpoint`; botón «Ver los modelos de la app»). Progreso: sí. LoRAs por `<lora:…>` y hires fix: **no** (esa API no los lee; punto rojo).
+
+### Orquestación automática (☰ → Imágenes → App de imágenes en este teléfono)
+Cuando hay que generar una imagen con Local Dream o Nightmare **en el mismo teléfono** y el modelo de texto corre **en el teléfono** (llama.rn):
+1. **Libera el modelo de texto de la RAM**: espera a que termine lo que esté generando, bloquea nuevas generaciones y hace `context.release()`.
+2. Si el servidor de imágenes no responde, **abre la app** (intent de arranque de Android con el nombre de paquete real) y **espera** sondeando su servidor (`/health` en Local Dream, `/info` en Nightmare) hasta el tiempo límite.
+3. **Genera** (todas las imágenes en cola, en una sola sesión).
+4. **Intenta volver** a Waidrin (Android puede impedirlo si la app está en segundo plano; entonces vuelve tú, la imagen ya queda guardada).
+5. **Vuelve a cargar el modelo de texto**: en el siguiente turno (por defecto) o justo después de la imagen.
+
+Opciones: «Liberar modelo de texto al generar» (encendida), «Volver a cargar el modelo de texto» (siguiente turno / justo después), «Abrir la app automáticamente», «Volver a Waidrin después de la imagen» y el tiempo de espera (90 s). Punto rojo si el modelo de texto no está en el teléfono o el servidor de imágenes está en un PC.
+
+**Local Dream y el modelo:** Local Dream no tiene un intent para arrancar su backend ni cargar un modelo. El backend (puerto 8081) arranca cuando eliges un modelo dentro de la app. **Opcional:** si activas su **modo host** (⋮ → Device link → Enter host mode), Waidrin puede **elegir y cargar el modelo solo** con su API de control (puerto 8808: `GET /models`, `POST /select`, `GET /status`; fuente `remote/RemoteProtocol.kt`, desde la 3.0.0-alpha.7). Ojo: el modo host abre los dos puertos a tu wifi sin contraseña.
+
+**Errores:** si la app no está instalada, Waidrin ofrece abrir su página oficial de descarga (GitHub Releases). También hay mensajes claros cuando el servidor no responde a tiempo (con lo que hay que activar en cada app), cuando falla la carga del modelo y cuando no se puede volver a cargar el modelo de texto (se reintenta en el siguiente turno).
+
+**Android 11+:** el APK declara `<queries>` para `io.github.xororz.localdream` y `com.abrah.nightmare` (plugin `plugins/withPackageQueries.js`). Sin eso no se podría ver si están instaladas ni abrirlas.
+
+### Límites honestos de la v0.4.1
+- **Ninguna de las dos apps tiene un intent o enlace profundo** para arrancar su servidor o cargar un modelo; solo se abren con el lanzador. La primera vez hay que activar la API de Nightmare, o cargar un modelo o el modo host en Local Dream, a mano.
+- Volver a Waidrin automáticamente depende de Android (restricciones de abrir actividades desde segundo plano). Puede no funcionar en Android 14–16.
+- Mientras se genera una imagen con el modelo de texto liberado, el siguiente turno **espera** a que termine la cola de imágenes.
+- No se probó con Local Dream ni Nightmare reales ni en el teléfono: la orquestación está cubierta con pruebas unitarias con simulaciones (`tests/v041.test.ts`), y los puertos, rutas y paquetes salen del código fuente público de cada app (Local Dream 3.0.0-alpha.8 y Nightmare 1.6.364, diciembre de 2026).
 
 ## v0.4.0: Fase 3
 
@@ -169,16 +198,17 @@ src/
   backends/           http.ts (API/LAN), device/ (llama.rn + LoRAs/MoE + registro de runtimes)
   game/               Fase 2: memory, lorebook, cards, cardBatch, consolidation, saves (lógica pura) + runner, controller, store; v0.4: branches, archive (ZIP), style
   chat/               v0.3: modo Chat / Agente: tools (manifiestos), agent (bucle), transport (OpenAI/llama.rn), prompt, sessions; v0.4: group (chats de grupo)
-  images/             v0.4: backends de imágenes (Local Dream, WebUI, OpenAI) y cola por partida
+  images/             v0.4: backends de imágenes (Local Dream, WebUI, OpenAI) y cola por partida; v0.4.1: Nightmare, apps.ts (paquetes) y orchestrator.ts
   voice/              v0.4: TTS (sistema / HTTP) y dictado (sistema / Whisper)
   screens/            Wizard, Chat, ChatMode, Tools, Saves, Memory, Lorebook, Cards, Debug, BackendSettings, Settings, About, Branches, Style, ImageSettings, VoiceSettings
 tools/                herramientas de ejemplo para el agente + formato (README.md)
 tests/phase2.test.ts  pruebas unitarias de memoria, lorebook, cards, partidas y ganchos del motor
 tests/phase3.test.ts  pruebas de cards en lote, manifiestos de herramientas, agente (servidor falso) y chats
 tests/v04.test.ts     pruebas de la Fase 3: ZIP, ramas, chats de grupo, ajustes/punto rojo, imágenes y voz
+tests/v041.test.ts    pruebas de la orquestación con Local Dream / Nightmare (simulaciones) y del backend de Nightmare
   i18n/               es.ts, en.ts
   settings/           ajustes (AsyncStorage) y claves (SecureStore)
-plugins/              plugin de Expo para firmar el APK de release
+plugins/              plugins de Expo: firma del APK de release y <queries> de Android 11+
 .github/workflows/android.yml  workflow de GitHub Actions (prebuild + gradle assembleRelease)
 ```
 
@@ -200,7 +230,7 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 - **Waidrin**: Copyright © 2025 Philipp Emanuel Weidmann y colaboradores (`context.ts`: bubbltaco). GNU AGPL v3 o posterior. <https://github.com/p-e-w/waidrin> (commit `1171787`).
 - **Waidrin Mobile**: obra derivada, también bajo **GNU AGPL v3 o posterior** (ver [LICENSE](LICENSE) y [NOTICE.md](NOTICE.md)). Los archivos modificados lo indican en su cabecera.
 - **llama.rn** (MIT) y **llama.cpp** (MIT). **fflate** (MIT), **expo-speech-recognition** (MIT).
-- **Local Dream** (CC BY-NC 4.0) no se incluye: solo se habla con su servidor HTTP.
+- **Local Dream** y **Nightmare Mobile** (CC BY-NC 4.0) no se incluyen: solo se habla con sus servidores HTTP y se abren con su intent de arranque.
 - Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
 ---
@@ -222,6 +252,11 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 - The API key is stored in `expo-secure-store`.
 - ES/EN UI, using Spanish when the device language is Spanish, plus a separate story-language setting.
 - A GitHub Actions workflow that builds a release APK with `expo prebuild` + `gradlew assembleRelease`, without EAS.
+
+**v0.4.1 adds:**
+- **Nightmare Mobile** (`com.abrah.nightmare`) as an image backend. It is not Local Dream's API: it has its own local API on port **8820** (off by default, Bearer token, Settings → Advanced → API → Listen on the local network) with an Automatic1111 layer (`/sdapi/v1/txt2img`, `sd-models`, `progress`; `/info` without token). Checkpoint and progress are supported; `<lora:>` tags and hires fix are not.
+- **Automatic orchestration** when Local Dream / Nightmare run on the same phone and the text model is on-device: free the llama.rn model, open the app with its real launch intent if its server doesn't answer, poll it until a timeout, generate, try to return, and reload the text model (next turn or right away). Optional Local Dream host-mode control (port 8808, `/select`) to load a model without touching the app. `<queries>` for both packages via `plugins/withPackageQueries.js`. Clear errors for not installed (with the official download page), server timeout, model load failure and failed reload.
+- **Limits:** neither app exports an intent to start its server or load a model; returning to Waidrin may be blocked by Android's background-activity rules; tested only with mocks (`tests/v041.test.ts`), not on a phone.
 
 **v0.4.0 (Phase 3) adds:**
 - **Fix:** no gender/race buttons when the AI creates the protagonist; the app uses "human" and tells the model to choose the gender.
