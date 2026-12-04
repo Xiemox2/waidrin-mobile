@@ -5,7 +5,7 @@ Hecho con React Native + Expo. En español y en inglés desde el inicio.
 
 > Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
-Estado: **v0.6.1** (Fase 5: modo director, agentes avanzados, editor de lorebook, temas, plugins, multijugador LAN básico, imágenes en red, copias automáticas y compresión de memoria; v0.6.1: herramientas forzadas y /comandos, avatar 3D VRM con modo compañero y memoria persistente de chats), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
+Estado: **v0.7.0** (motor llama.cpp actualizable desde la app con vuelta atrás automática, interfaz por pestañas estilo Layla y paleta de colores editable, con morado + negro OLED por defecto; Fase 5: modo director, agentes avanzados, editor de lorebook, temas, plugins, multijugador LAN básico, imágenes en red, copias automáticas y compresión de memoria; v0.6.1: herramientas forzadas y /comandos, avatar 3D VRM con modo compañero y memoria persistente de chats), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
 
 [English below](#english)
 
@@ -36,7 +36,35 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 - **Cliente puro:** API en la nube o servidor en tu red local. La app solo hace peticiones HTTP.
 - **Embebido:** llama.cpp corre dentro de la app. Un *registro de runtimes* (`src/backends/device/registry.ts`) permite agregar otros después (otra compilación de llama.cpp, QNN/Hexagon, etc.).
 
-**llama.cpp actualizable:** la versión de llama.cpp es la que trae el paquete `llama.rn`. Para actualizarla se cambia la versión en `package.json` y GitHub Actions compila un APK nuevo. La versión exacta se ve en *Ajustes → Motor de IA → En el teléfono*.
+**llama.cpp actualizable:** la versión de llama.cpp es la que trae el paquete `llama.rn`. Para actualizarla se cambia la versión en `package.json` y GitHub Actions compila un APK nuevo. Desde la v0.7.0 también se pueden descargar motores más nuevos dentro de la app (ver abajo). La versión exacta se ve en *Ajustes → Motor de IA → En el teléfono*.
+
+## v0.7.0: motor actualizable, interfaz estilo Layla y paleta editable
+
+- **Interfaz por pestañas** (abajo): **Chats** (Chat / Agente), **Personajes**, **Historia** (el juego), **Más** y **Ajustes**. Sustituyen al menú ☰. Todo lo que estaba en el ☰ sigue accesible:
+  - **Más** agrupa con iconos: Juego (partidas, ramas, estilo, memoria, lorebook, novela visual, multijugador, nueva partida), Agente y memoria (herramientas, plugins, memoria de chats, memoria vectorial) y Dispositivos (sincronización LAN).
+  - **Ajustes** tiene categorías con icono: Modelo / motor, Memoria, Imágenes, Voz, Avatar, Herramientas, Apariencia, Datos / copias, Avanzado / depuración y Acerca de. Las pantallas densas (Modelo / motor) se dividen en pestañas.
+  - En las secciones de abajo, «☰ → X» ahora es **Más → X** o **Ajustes → X**.
+- **Personajes en cuadrícula** de tarjetas con avatar (o iniciales). Al tocar una se abre su ficha con las acciones de siempre.
+- **Burbujas de chat** limpias: las tuyas a la derecha y las de la IA a la izquierda con su avatar. Los colores salen de la paleta.
+- **Paleta editable** (Ajustes → Apariencia):
+  - **Predeterminada: morado + negro OLED** (fondo `#000000`, acentos `#8B5CF6` / `#A78BFA`, tarjetas gris muy oscuro).
+  - **Otros predefinidos:** el dorado/oscuro anterior, claro y medianoche.
+  - **Personalizado:** primario, secundario, fondo, superficie, texto, burbujas tuyas y de la IA. Se eligen con un selector de colores (tonos y grises) o en hex, con **vista previa en vivo**.
+  - **Exportar / importar** la paleta en JSON (compartir, archivo o pegar).
+  - Si nunca elegiste un tema, pasas al nuevo predeterminado; si elegiste uno, se respeta.
+- **Motor llama.cpp actualizable** (Ajustes → Modelo / motor → Motor llama.cpp; detalles en [docs/ENGINE-UPDATES.md](docs/ENGINE-UPDATES.md)):
+  - Un job de CI compila llama.rn 0.12.9 con otro tag de llama.cpp y lo publica como release `engine-*`, con sha256 y firma Ed25519.
+  - La app descarga solo la variante de tu CPU, la verifica y la activa. **Hace falta reiniciar la app** (botón «Reiniciar ahora»).
+  - Al arrancar, un modelo diminuto la prueba. Si falla o la app se cierra de golpe, **vuelve sola** al motor anterior y lo avisa.
+  - Siempre se conservan el motor incluido en el APK y el último bueno.
+
+### Límites honestos de la v0.7.0
+- **Nada de esto se ha probado aún en el teléfono:**
+  - la carga de un motor descargado (`System.load` desde `files/`), el reinicio automático y la vuelta atrás tras un cierre real;
+  - la variante Hexagon descargada. La prueba de humo usa CPU, así que no detecta fallos que solo ocurran en el NPU.
+- Solo se aceptan motores compilados para la misma llama.rn (0.12.9) y React Native (0.83). Un llama.rn nuevo sigue requiriendo un APK nuevo.
+- El aviso de vuelta atrás es un banner dentro de la app, no una notificación del sistema.
+- La interfaz nueva solo se comprobó con TypeScript, las pruebas y el empaquetado (Hermes), no en el teléfono ni con capturas.
 
 ## v0.6.1: herramientas forzadas, avatar 3D (VRM) y memoria de chats
 
@@ -312,6 +340,7 @@ tests/phase3.test.ts  pruebas de cards en lote, manifiestos de herramientas, age
 tests/v04.test.ts     pruebas de la Fase 3: ZIP, ramas, chats de grupo, ajustes/punto rojo, imágenes y voz
 tests/v041.test.ts    pruebas de la orquestación con Local Dream / Nightmare (simulaciones) y del backend de Nightmare
 tests/v061.test.ts    pruebas de la v0.6.1: herramientas forzadas, /comandos, mapeo VRM, visemas, gestos y memoria de chats
+tests/v070.test.ts    pruebas de la v0.7.0: paleta y migración, manifiesto / firma / sha256 del motor, bandera de carga y vuelta atrás, navegación
 tests/v06.test.ts     pruebas de la Fase 5: director, compresión, copias, editor de lorebook, búsqueda de imágenes, agente, plugins, multijugador y temas
 tests/v051.test.ts    pruebas de la v0.5.1: etiquetas del avatar en streaming y puerta de las herramientas
 tests/v05.test.ts     pruebas de la Fase 4: World Info, RAG, herramientas, novela visual, exportar cards y protocolo de sincronización
@@ -362,6 +391,22 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 - The API key is stored in `expo-secure-store`.
 - ES/EN UI, using Spanish when the device language is Spanish, plus a separate story-language setting.
 - A GitHub Actions workflow that builds a release APK with `expo prebuild` + `gradlew assembleRelease`, without EAS.
+
+**v0.7.0 adds:**
+- **Layla-style tabs**: Chats, Characters, Story, More and Settings replace the ☰ menu (everything is still reachable).
+  - Settings are grouped into categories with icons: Model / engine, Memory, Images, Voice, Avatar, Tools, Appearance, Data / backups, Advanced / debug and About.
+  - The character list is now a grid of avatar cards, and chats use clean bubbles with avatars.
+- **Editable palette**:
+  - The new default is purple + OLED black (`#000000`, `#8B5CF6` / `#A78BFA`).
+  - Presets: the old gold/dark, light and midnight.
+  - Custom palette (primary, secondary, background, surface, text, user/AI bubbles) with a picker or hex, a live preview and JSON import/export.
+  - Users who never picked a theme move to the new default.
+- **Updatable llama.cpp engine**:
+  - A CI job builds llama.rn's native libraries from a llama.cpp tag and publishes them as a signed (Ed25519) and hashed `engine-*` release.
+  - The app downloads, verifies and activates a build, which needs a restart.
+  - On the next start a tiny model smoke-tests it. A failure or a crash rolls it back automatically, with an in-app notice.
+  - The bundled engine and the last good build are always kept.
+  - **Not tested on a phone yet.**
 
 **v0.6.1 adds:**
 - **Tool choice**: Auto / Required / This tool (OpenAI `tool_choice`; a call-only schema in JSON mode and on device), for chats and the game's research step.

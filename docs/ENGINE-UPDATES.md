@@ -1,9 +1,34 @@
-# Motor llama.cpp actualizable desde la app — análisis y diseño (primer punto de la Fase 6)
+# Motor llama.cpp actualizable desde la app (v0.7.0)
 
-Estado en la v0.6.1:
-- El motor (llama.cpp dentro de llama.rn 0.12.9) se actualiza **con cada APK**.
-- Ajustes → «Motor en el teléfono» muestra el build activo y busca versiones nuevas en GitHub Releases.
-- El cambio de motor dentro de la app con vuelta atrás **no está implementado**. Abajo se explica por qué y cómo se hará.
+## Estado en la v0.7.0: implementado, **sin probar todavía en el teléfono**
+- **CI** — `.github/workflows/engine.yml` (manual, entrada `llamacpp_ref`, p. ej. `b10256`; `hexagon` opcional):
+  1. Clona llama.rn en la **misma versión** que la app (0.12.9), mueve `third_party/llama.cpp` al tag y ejecuta su `bootstrap.sh` (aplica los parches de llama.rn; si un tag no los acepta, el job falla y no se publica nada).
+  2. Si se pide, descarga el Hexagon SDK 6.4.0.2 y compila las `libggml-htp-v73/v75/v79/v81.so`.
+  3. Compila los núcleos `librnllama_<variante>.so` (arm64, NDK 27.3, mismas banderas que `build-android.sh`).
+  4. Los copia sobre `node_modules/llama.rn` y compila **el APK** (`expo prebuild` + `assembleRelease`). Así los envoltorios `librnllama_jni_<variante>.so` salen con el mismo NDK, React Native 0.83 y encabezados JSI que la app.
+  5. Saca del APK los `.so` de `lib/arm64-v8a/` y las HTP de `assets/ggml-hexagon/`, descarga `stories260K.gguf` (≈1 MB, ggml-org/models) para la prueba de humo, y genera `manifest.json` (sha256 y tamaño de cada archivo por variante, versiones de llama.rn / RN, commit de llama.cpp) firmado con **Ed25519** (`manifest.sig`, secreto `ENGINE_SIGNING_KEY`; la clave pública está en `src/engine/publicKey.ts`).
+  6. Publica una prerelease `engine-<tag>` con los archivos sueltos.
+- **Parche a llama.rn** (`patches/llama.rn+0.12.9.patch`, `patch-package` en `postinstall`): `WaidrinEngine.java` (nuevo) y un gancho de 8 líneas comentado en `RNLlama.loadNative()`.
+  - Estado en `files/engines/`: `active.txt`, `good.txt`, `broken.txt`, `loading.txt`, `rollback.txt`, `loaded.txt`.
+  - Antes de cargar una versión **no verificada** escribe `loading.txt` (con `fsync`). Si al arrancar sigue ahí, el proceso anterior murió: la marca como rota, escribe `rollback.txt` y vuelve a la última buena o a la incluida.
+  - Carga el núcleo por ruta absoluta (`System.load`) y luego el envoltorio, cuyo `DT_NEEDED` se resuelve al núcleo ya cargado. Si la variante es Hexagon y trae HTP, `ADSP_LIBRARY_PATH` apunta a esa carpeta.
+  - Si falla antes de cargar el núcleo, sigue con el motor incluido en el mismo arranque; si falla después, llama.rn no queda disponible en esa sesión y el siguiente arranque usa el incluido (no se mezclan dos motores en un proceso).
+- **App** (`src/engine/`):
+  - `state.ts` tiene la lógica pura y probada: manifiesto, compatibilidad, variante, catálogo, decisiones de humo / vuelta atrás, poda y reinicio pendiente.
+  - `verify.ts` hace la firma (tweetnacl) y el sha256 por bloques (@noble/hashes).
+  - `manager.ts` se encarga de descargar, verificar, activar, borrar y hacer la prueba de humo.
+- **Ajustes → Modelo / motor → Motor llama.cpp → Versiones del motor:** buscar, «Descargar y verificar», «Usar este motor», «Usar el motor incluido», borrar las que no son la seleccionada ni la última buena, y aviso de **reinicio obligatorio** con «Reiniciar ahora».
+  - El reinicio lo hace el módulo local `modules/waidrin-restart`, con una actividad en otro proceso, como ProcessPhoenix. Si no logra reabrir la app, se pide abrirla a mano.
+- **Prueba de humo:** al arrancar con una versión nueva sin verificar, antes de cualquier otro uso de llama.rn, se carga `stories260K.gguf` (n_ctx 256, CPU) y se generan 8 tokens.
+  - Si sale bien, la versión pasa a `good.txt`.
+  - Si falla, se marca rota y se vuelve atrás. Si la app se cierra de golpe, la vuelta atrás la hace el parche nativo en el siguiente arranque.
+  - El aviso aparece como banner dentro de la app (no es una notificación del sistema).
+- **Descarga:** solo se baja la variante que este teléfono ya usa (según `loaded.txt`) o la siguiente compatible, no las 6.
+
+### Lo que falta comprobar (honesto)
+- Nada de esto se ha ejecutado aún en el Nubia: `System.load` desde `files/` en Android 16, el reinicio y la vuelta atrás tras un cierre real.
+- La variante Hexagon descargada (FastRPC desde una carpeta distinta) no está probada. La prueba de humo usa CPU, así que no detecta un fallo exclusivo del NPU.
+- Primera publicación: `engine-b10256` (el mismo llama.cpp que trae el APK) para validar la tubería. Los tags más nuevos dependen de que los parches de llama.rn 0.12.9 apliquen.
 
 ## Qué hace hoy llama.rn 0.12.9 (revisado en `node_modules/llama.rn`)
 - **Variantes de CPU:** trae varias bibliotecas ya compiladas en `android/src/main/jniLibs/arm64-v8a/`: `librnllama.so`, `librnllama_v8.so`, `…_v8_2.so`, `…_v8_2_dotprod.so`, `…_v8_2_i8mm.so`, `…_v8_2_dotprod_i8mm.so` y `…_v8_2_dotprod_i8mm_hexagon_opencl.so`.
@@ -24,7 +49,7 @@ Estado en la v0.6.1:
 4. **La carga es nativa y ocurre antes del JS:** hace falta un **parche mínimo a llama.rn** (`patch-package`, comentado) para que `loadNative()` lea en SharedPreferences qué motor usar y llame a `System.load(rutaAbsoluta)` en vez de `loadLibrary`. Si no hay motor elegido, se usa el incluido en el APK.
 5. **Distribución:** la política de Google Play prohíbe descargar código ejecutable, pero la app se distribuye por GitHub (sideload), así que no aplica. Aun así, todo va **firmado**.
 
-## Diseño
+## Diseño original (v0.6.1; lo implementado arriba sigue este plan, pero usa archivos en lugar de SharedPreferences)
 - **CI** (job manual `engine.yml`):
   - Recibe un tag de llama.cpp. Hace checkout de llama.rn 0.12.9, mueve su submódulo llama.cpp a ese tag y compila las variantes arm64 con el NDK del proyecto (la de Hexagon solo si está el Hexagon SDK).
   - Publica en una release `engine-llamacpp-bNNNN` un ZIP con las `.so` y un `manifest.json`: versión, commit de llama.cpp, versión de llama.rn, NDK, RN, sha256 de cada archivo y firma Ed25519 del manifiesto con una clave en los secretos del repo.

@@ -2,6 +2,47 @@
 
 Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
+## v0.7.0 — motor actualizable, interfaz estilo Layla, paleta editable
+
+### Nuevo
+- **Motor llama.cpp actualizable desde la app** ([docs/ENGINE-UPDATES.md](docs/ENGINE-UPDATES.md)):
+  - **CI:** el workflow `engine.yml` compila llama.rn 0.12.9 con un tag de llama.cpp y saca los envoltorios JNI/JSI del propio APK para que coincidan el NDK y React Native. Publica la prerelease `engine-<tag>` con sha256 por archivo, `manifest.json` firmado con Ed25519 y el modelo de prueba `stories260K.gguf`.
+  - **Parche nativo** (patch-package, `WaidrinEngine.java` y un gancho en `RNLlama.loadNative`):
+    - carga el motor elegido desde `files/engines/<build>/`;
+    - pone la bandera `loading.txt` antes de cargar una versión sin verificar;
+    - si el arranque anterior murió, vuelve atrás sola (a la última buena o a la incluida) y deja el motivo en `rollback.txt`.
+  - **Ajustes → Modelo / motor → Versiones del motor:**
+    - buscar versiones, descargar solo la variante de la CPU y verificar firma y sha256;
+    - activar una versión, volver al motor incluido o borrar las versiones viejas (siempre se guardan la incluida y la última buena);
+    - aviso de **reinicio obligatorio**, con el módulo local `waidrin-restart`.
+  - **Prueba de humo** al arrancar: 8 tokens con el modelo diminuto, antes de cualquier otro uso de llama.rn. Hay un banner que avisa del resultado o de la vuelta atrás.
+- **Interfaz estilo Layla:**
+  - pestañas inferiores Chats / Personajes / Historia / Más / Ajustes en lugar del menú ☰;
+  - centro «Más» con iconos y grupos;
+  - Ajustes por categorías con icono (Modelo / motor, Memoria, Imágenes, Voz, Avatar, Herramientas, Apariencia, Datos / copias, Avanzado / depuración, Acerca de), y pestañas superiores en Modelo / motor;
+  - personajes en cuadrícula con avatar;
+  - burbujas de chat con avatar (o iniciales).
+- **Paleta editable:**
+  - nuevo tema predeterminado **morado + negro OLED**;
+  - predefinidos dorado/oscuro, claro y medianoche;
+  - paleta personalizada (7 colores) con selector y hex, vista previa en vivo e importación / exportación en JSON;
+  - los botones usan un color de texto legible sobre el acento.
+
+### Cambiado
+- Los usuarios que nunca eligieron un tema pasan al nuevo predeterminado. Quien eligió un tema o un acento lo conserva (`appearance.themeChosen`).
+- La historia queda montada bajo las demás pestañas, así que un turno en curso no se interrumpe al cambiar de pestaña.
+
+### Pruebas
+- `tests/v070.test.ts` (14 pruebas):
+  - paleta, migración e importación / exportación;
+  - firma del manifiesto (con una firma real de la clave de CI), sha256 por bloques, catálogo, variante;
+  - lógica de bandera y vuelta atrás (humo correcto o fallido, reintento, poda, reinicio pendiente);
+  - mapa de navegación (todo accesible y con textos en es/en).
+- `tests/v06.test.ts` ahora espera 14 colores por paleta.
+
+### Sin probar todavía
+- Todo lo nativo en el teléfono: la carga desde `files/`, el reinicio, la vuelta atrás tras un cierre real y la variante Hexagon descargada.
+
 ## v0.6.1 — Fase 5 (ampliación): herramientas forzadas, avatar 3D VRM, memoria de chats
 
 ### Nuevo

@@ -10,7 +10,7 @@ export const WAIDRIN_URL = "https://github.com/p-e-w/waidrin";
 
 export default function About() {
   const { t } = useTranslation();
-  const version = Constants.expoConfig?.version ?? "0.6.1";
+  const version = Constants.expoConfig?.version ?? "0.7.0";
   return (
     <ScrollView contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(12) }}>
       <Heading>{t("about.title")}</Heading>

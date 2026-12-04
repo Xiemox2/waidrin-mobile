@@ -15,7 +15,7 @@ export function EngineCard() {
   const { t } = useTranslation();
   const runtimeId = useSettings((s) => s.device.runtime);
   const info = getRuntime(runtimeId).info();
-  const version = Constants.expoConfig?.version ?? "0.6.1";
+  const version = Constants.expoConfig?.version ?? "0.7.0";
   const [state, setState] = useState<{ checking: boolean; result?: { latest: ReleaseInfo | null; newer: boolean }; error?: string }>({ checking: false });
   return (
     <Card>

@@ -24,5 +24,6 @@ offer them its source code: https://github.com/Xiemox2/waidrin-mobile
 
 Third-party components (each under its own license) include React Native and Expo (MIT),
 llama.rn (MIT), llama.cpp / ggml (MIT), zod, immer, zustand, lodash, i18next (MIT),
-react-native-webview (MIT), and — bundled into the 3D avatar viewer — three.js (MIT) and
+react-native-webview (MIT), @expo/vector-icons / Ionicons (MIT), tweetnacl (Unlicense),
+@noble/hashes (MIT), patch-package (MIT), and — bundled into the 3D avatar viewer — three.js (MIT) and
 @pixiv/three-vrm (MIT).
