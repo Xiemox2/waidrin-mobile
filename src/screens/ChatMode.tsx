@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Image, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { RichText } from "../components/RichText";
 import { confirmDestructive, errorMessage } from "../components/confirm";
 import { Button, Card, Field, Heading, Label, Muted, Segmented, styles, Toggle } from "../components/ui";
@@ -15,6 +15,7 @@ import { groupMembers, isGroup } from "../chat/group";
 import type { ChatMessage, ChatMeta, ChatSession, GroupTurnMode } from "../chat/types";
 import { DictationButton } from "../voice/Dictation";
 import { speak } from "../voice/service";
+import { useAvatar } from "../vn/library";
 import { pickCharacterCard } from "../game/cardImport";
 import { useGameExtras, useRuntime } from "../game/store";
 import type { CharacterCard } from "../game/types";
@@ -251,7 +252,16 @@ function ToolBubble({ message, result }: { message: ChatMessage; result: Map<str
   );
 }
 
-function MessageView({ message, results, userName }: { message: ChatMessage; results: Map<string, ChatMessage>; userName: string }) {
+/** v0.5: small round avatar of the character (card image, sprite or game image). */
+function Avatar({ name, cardAvatar }: { name: string | null; cardAvatar?: string }) {
+  const show = useSettings((s) => s.vn.avatarsInChat);
+  const found = useAvatar(name);
+  const uri = cardAvatar ?? found;
+  if (!show || !uri) return null;
+  return <Image source={{ uri }} style={{ width: 36, height: 36, borderRadius: 18, marginRight: 8, backgroundColor: colors.panelAlt }} />;
+}
+
+function MessageView({ message, results, userName, session }: { message: ChatMessage; results: Map<string, ChatMessage>; userName: string; session: ChatSession }) {
   if (message.role === "tool") return null;
   if (message.role === "user") {
     return (
@@ -269,9 +279,17 @@ function MessageView({ message, results, userName }: { message: ChatMessage; res
         <ToolBubble message={message} result={results} />
       </View>
     );
+  const speaker = [session.card, ...(session.members ?? [])].find((c) => c && (c.id === message.speakerId || (!message.speakerId && c.id === session.card?.id))) ?? null;
   return (
     <View style={{ marginBottom: 10, paddingHorizontal: spacing(1) }}>
-      {label}
+      {speaker ? (
+        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 2 }}>
+          <Avatar name={speaker.name} cardAvatar={speaker.avatar} />
+          {label}
+        </View>
+      ) : (
+        label
+      )}
       {message.error ? <Text style={{ color: colors.red }}>{message.content}</Text> : <RichText text={message.content} />}
       {!message.error && message.content && message.id !== "streaming" ? (
         <Pressable onPress={() => speak(message.content, i18n.language.startsWith("es") ? "es" : "en").catch(() => undefined)} hitSlop={8} style={{ alignSelf: "flex-end" }}>
@@ -431,7 +449,7 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
         ref={listRef}
         data={data}
         keyExtractor={(m) => m.id}
-        renderItem={({ item }) => <MessageView message={item} results={results} userName={session.userName} />}
+        renderItem={({ item }) => <MessageView message={item} results={results} userName={session.userName} session={session} />}
         contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(6) }}
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
         ListEmptyComponent={<Muted>{session.card ? t("chatMode.emptyCard", { name: session.card.name }) : t("chatMode.emptyChat")}</Muted>}

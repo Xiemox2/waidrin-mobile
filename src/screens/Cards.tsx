@@ -4,7 +4,7 @@
 import { useStateStore } from "@waidrin/engine";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Image, Pressable, ScrollView, Text, View } from "react-native";
 import { confirmDestructive, errorMessage } from "../components/confirm";
 import { ProcessingOverlay } from "../components/Overlays";
 import { Button, Card, Heading, Label, Muted, Segmented, styles } from "../components/ui";
@@ -14,7 +14,9 @@ import { addCard, addCardAsNpc, removeCard, setProtagonistCard } from "../game/r
 import { getExtras, useGameExtras, useRuntime } from "../game/store";
 import type { CharacterCard } from "../game/types";
 import i18n from "../i18n";
+import { deleteCardAvatar } from "../vn/library";
 import { colors, spacing } from "../theme";
+import CardEditor, { blankCard } from "./CardEditor";
 
 /** Views in which the protagonist has not been generated yet. */
 const BEFORE_WORLD = ["welcome", "connection", "genre", "character"];
@@ -34,7 +36,7 @@ export async function importCardInteractive(): Promise<CharacterCard | null> {
   }
 }
 
-function CardItem({ card }: { card: CharacterCard }) {
+function CardItem({ card, onEdit }: { card: CharacterCard; onEdit: () => void }) {
   const { t } = useTranslation();
   const view = useStateStore((s) => s.view);
   const busy = useRuntime((s) => s.busy);
@@ -46,7 +48,10 @@ function CardItem({ card }: { card: CharacterCard }) {
   return (
     <Card style={isProtagonist ? { borderColor: colors.gold } : undefined}>
       <Pressable onPress={() => setExpanded(!expanded)}>
-        <Text style={[styles.heading, { fontSize: 19, marginBottom: 2 }]}>{card.name}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          {card.avatar ? <Image source={{ uri: card.avatar }} style={{ width: 44, height: 44, borderRadius: 22 }} /> : null}
+          <Text style={[styles.heading, { fontSize: 19, marginBottom: 2, flex: 1 }]}>{card.name}</Text>
+        </View>
         <Muted>
           {card.spec.toUpperCase()}
           {card.creator ? ` · ${card.creator}` : ""}
@@ -82,11 +87,17 @@ function CardItem({ card }: { card: CharacterCard }) {
             }}
           />
         ) : null}
+        <Button title={t("editor.edit")} variant="secondary" style={{ flexGrow: 1 }} onPress={onEdit} />
         <Button
           title={t("cards.delete")}
           variant="ghost"
           style={{ flexGrow: 1 }}
-          onPress={() => confirmDestructive(t("cards.delete"), t("cards.deleteConfirm", { name: card.name }), () => removeCard(card.id))}
+          onPress={() =>
+            confirmDestructive(t("cards.delete"), t("cards.deleteConfirm", { name: card.name }), () => {
+              removeCard(card.id);
+              deleteCardAvatar(card.avatar);
+            })
+          }
         />
       </View>
       {!canPickProtagonist && view !== "chat" ? <Muted>{t("cards.npcNeedsChat")}</Muted> : null}
@@ -124,6 +135,7 @@ export default function Cards() {
   const view = useStateStore((s) => s.view);
   const [progress, setProgress] = useState<{ done: number; total: number; current: string } | null>(null);
   const [summary, setSummary] = useState<CardBatchResult | null>(null);
+  const [editing, setEditing] = useState<{ card: CharacterCard; isNew: boolean } | null>(null);
 
   const bulk = async (kind: "files" | "folder") => {
     setSummary(null);
@@ -142,6 +154,8 @@ export default function Cards() {
     }
   };
 
+  if (editing) return <CardEditor initial={editing.card} isNew={editing.isNew} onClose={() => setEditing(null)} />;
+
   return (
     <ScrollView contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(12) }}>
       <Heading>{t("cards.title")}</Heading>
@@ -150,12 +164,13 @@ export default function Cards() {
       <Button title={t("cards.importMany")} variant="secondary" onPress={() => bulk("files")} />
       <Button title={t("cards.importFolder")} variant="secondary" onPress={() => bulk("folder")} />
       <Muted>{t("cards.bulkHint")}</Muted>
+      <Button title={t("editor.create")} variant="ghost" onPress={() => setEditing({ card: blankCard(), isNew: true })} />
       {summary && <BatchSummary result={summary} onClose={() => setSummary(null)} />}
       {view !== "chat" && !BEFORE_WORLD.includes(view) ? <Muted>{t("cards.protagonistLocked")}</Muted> : null}
       {view !== "chat" ? <Muted>{t("cards.npcNeedsChat")}</Muted> : null}
       {cards.length === 0 && <Muted>{t("cards.empty")}</Muted>}
       {cards.map((c) => (
-        <CardItem key={c.id} card={c} />
+        <CardItem key={c.id} card={c} onEdit={() => setEditing({ card: c, isNew: false })} />
       ))}
       {progress && (
         <ProcessingOverlay

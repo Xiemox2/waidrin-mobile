@@ -17,6 +17,7 @@ import { Button, Card, Muted, styles } from "../components/ui";
 import { runNext } from "../game/runner";
 import { type AppStepId, useGameExtras, useRuntime } from "../game/store";
 import { colors, spacing } from "../theme";
+import VisualNovelView from "../vn/VisualNovelView";
 
 function StoryImage({ kind, subject, onGenerate }: { kind: "scene" | "character"; subject: string; onGenerate: () => void }) {
   const { t } = useTranslation();
@@ -129,6 +130,7 @@ export default function Chat() {
   const [lastAction, setLastAction] = useState<string | undefined>(undefined);
   const [custom, setCustom] = useState("");
   const listRef = useRef<FlatList<Event>>(null);
+  const vnMode = useSettings((s) => s.vn.enabled);
 
   const doAction = async (action?: string) => {
     setBusy(true);
@@ -171,13 +173,18 @@ export default function Chat() {
 
   return (
     <View style={{ flex: 1 }}>
-      <FlatList
-        ref={listRef}
-        data={events}
-        keyExtractor={(_, i) => String(i)}
-        renderItem={({ item, index }) => <EventView event={item} index={index} state={state} />}
-        contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(6) }}
-      />
+      {vnMode ? (
+        // v0.5 Visual Novel mode (Menu → Visual Novel).
+        <VisualNovelView busy={busy} />
+      ) : (
+        <FlatList
+          ref={listRef}
+          data={events}
+          keyExtractor={(_, i) => String(i)}
+          renderItem={({ item, index }) => <EventView event={item} index={index} state={state} />}
+          contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(6) }}
+        />
+      )}
       <View style={{ borderTopWidth: 1, borderTopColor: colors.border, padding: spacing(3), backgroundColor: colors.panel }}>
         {busy ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>

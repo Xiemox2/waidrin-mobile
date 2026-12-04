@@ -35,18 +35,22 @@ export async function importCardBatch(
   sources: CardSource[],
   existing: CharacterCard[],
   onProgress?: (done: number, total: number, current: string) => void,
+  /** v0.5: called for each new card with its file bytes (e.g. to keep the PNG as avatar). */
+  onCard?: (card: CharacterCard, bytes: Uint8Array) => Promise<void>,
 ): Promise<CardBatchResult> {
   const seen = new Set(existing.map(cardFingerprint));
   const result: CardBatchResult = { imported: [], duplicates: [], failures: [] };
   for (const [i, source] of sources.entries()) {
     onProgress?.(i, sources.length, source.name);
     try {
-      const card = parseCardFile(await source.read());
+      const bytes = await source.read();
+      const card = parseCardFile(bytes);
       const fp = cardFingerprint(card);
       if (seen.has(fp)) {
         result.duplicates.push(`${source.name} (${card.name})`);
       } else {
         seen.add(fp);
+        await onCard?.(card, bytes)?.catch(() => undefined);
         result.imported.push(card);
       }
     } catch (e) {

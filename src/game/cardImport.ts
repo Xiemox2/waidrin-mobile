@@ -4,7 +4,8 @@
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { type CardBatchResult, type CardSource, importCardBatch, isCardFileName, nameFromSafUri } from "./cardBatch";
-import { base64ToBytes, parseCardFile } from "./cards";
+import { saveCardAvatar } from "../vn/library";
+import { base64ToBytes, isPng, parseCardFile } from "./cards";
 import type { CharacterCard } from "./types";
 
 const CARD_TYPES = ["image/png", "application/json", "text/plain", "application/octet-stream", "*/*"];
@@ -18,9 +19,22 @@ export async function pickCharacterCard(): Promise<CharacterCard | null> {
   if (result.canceled || !result.assets?.[0]) return null;
   const uri = result.assets[0].uri;
   try {
-    return parseCardFile(await readBytes(uri));
+    const bytes = await readBytes(uri);
+    const card = parseCardFile(bytes);
+    await keepAvatar(card, bytes);
+    return card;
   } finally {
     FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+  }
+}
+
+/** v0.5: a PNG card is also the character's avatar. */
+async function keepAvatar(card: CharacterCard, bytes: Uint8Array): Promise<void> {
+  if (!isPng(bytes)) return;
+  try {
+    card.avatar = await saveCardAvatar(card.id, bytes);
+  } catch {
+    // no avatar, the card still works
   }
 }
 
@@ -42,7 +56,7 @@ export async function pickManyCards(existing: CharacterCard[], onProgress?: Prog
       }
     },
   }));
-  return importCardBatch(sources, existing, onProgress);
+  return importCardBatch(sources, existing, onProgress, keepAvatar);
 }
 
 /** Lets the user grant access to a folder (Android SAF) and imports every .json/.png in it. */
@@ -56,5 +70,5 @@ export async function pickCardFolder(existing: CharacterCard[], onProgress?: Pro
     .filter((f) => isCardFileName(f.name))
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((f) => ({ name: f.name, read: () => readBytes(f.uri) }));
-  return importCardBatch(sources, existing, onProgress);
+  return importCardBatch(sources, existing, onProgress, keepAvatar);
 }

@@ -6,8 +6,9 @@
 import type { Gender, Race } from "@waidrin/engine";
 import type { RawCharacter } from "@waidrin/engine";
 import { newEntry } from "./lorebook";
+import { fromSillyTavernEntry } from "./worldInfo";
 import { makeId, normalizeForMatch } from "./text";
-import type { CharacterCard, LoreEntry } from "./types";
+import type { CardBookAdvanced, CardBookEntry, CharacterCard, LoreEntry } from "./types";
 
 // --- Bytes ------------------------------------------------------------------------
 
@@ -148,14 +149,23 @@ export function parseCardJson(raw: unknown): CharacterCard {
   const book = Array.isArray(bookRaw)
     ? bookRaw
         .filter((e): e is Json => !!e && typeof e === "object")
-        .map((e) => ({
-          name: str(e.name) || str(e.comment),
-          keys: [...strArray(e.keys), ...strArray(e.secondary_keys)],
-          content: str(e.content),
-          enabled: e.enabled !== false,
-          constant: e.constant === true,
-          priority: typeof e.priority === "number" ? e.priority : typeof e.insertion_order === "number" ? e.insertion_order : 50,
-        }))
+        .map((e): CardBookEntry => {
+          // v0.5: advanced World Info fields (secondary keys with AND/NOT logic, timers…).
+          const lore = fromSillyTavernEntry(e, "card");
+          const wi: CardBookAdvanced = {};
+          if (lore) {
+            for (const k of WI_FIELDS) if (lore[k] !== undefined) (wi as Record<string, unknown>)[k] = lore[k];
+          }
+          return {
+            name: str(e.name) || str(e.comment),
+            keys: wi.secondaryKeys ? strArray(e.keys) : [...strArray(e.keys), ...strArray(e.secondary_keys)],
+            content: str(e.content),
+            enabled: e.enabled !== false,
+            constant: e.constant === true,
+            priority: typeof e.priority === "number" ? e.priority : typeof e.insertion_order === "number" ? e.insertion_order : 50,
+            ...(Object.keys(wi).length > 0 ? { wi } : {}),
+          };
+        })
         .filter((e) => e.content.trim())
     : [];
 
@@ -172,8 +182,17 @@ export function parseCardJson(raw: unknown): CharacterCard {
     tags: strArray(data.tags),
     book,
     importedAt: Date.now(),
+    mesExample: str(data.mes_example) || str(obj.example_dialogue) || undefined,
+    alternateGreetings: strArray(data.alternate_greetings).length ? strArray(data.alternate_greetings) : undefined,
+    systemPrompt: str(data.system_prompt) || undefined,
+    postHistoryInstructions: str(data.post_history_instructions) || undefined,
+    creatorNotes: str(data.creator_notes) || undefined,
+    characterVersion: str(data.character_version) || undefined,
+    extensions: data.extensions && typeof data.extensions === "object" ? (data.extensions as Record<string, unknown>) : undefined,
   };
 }
+
+const WI_FIELDS = ["secondaryKeys", "selectiveLogic", "probability", "sticky", "cooldown", "position", "group", "groupWeight", "excludeRecursion", "preventRecursion"] as const;
 
 /** Parses a card file: PNG (chara/ccv3 chunk) or JSON text. */
 export function parseCardFile(bytes: Uint8Array): CharacterCard {
@@ -261,6 +280,7 @@ export function cardToLoreEntries(card: CharacterCard, userName = ""): LoreEntry
         enabled: b.enabled,
         constant: b.constant,
         source: "card",
+        ...(b.wi ?? {}),
       }),
     );
   }

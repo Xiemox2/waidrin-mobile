@@ -76,8 +76,35 @@ export interface CharacterCard {
   firstMessage: string;
   creator?: string;
   tags: string[];
-  book: { name: string; keys: string[]; content: string; enabled: boolean; constant: boolean; priority: number }[];
+  book: CardBookEntry[];
   importedAt: number;
+  // v0.5 (Character Card editor): the rest of the V2/V3 fields, kept for export.
+  mesExample?: string;
+  alternateGreetings?: string[];
+  systemPrompt?: string;
+  postHistoryInstructions?: string;
+  creatorNotes?: string;
+  characterVersion?: string;
+  /** Avatar image URI on this phone (the card PNG itself, or one the user picked). */
+  avatar?: string;
+  /** Unknown fields of the original card (extensions…), kept on export. */
+  extensions?: Record<string, unknown>;
+}
+
+/** Advanced World Info fields a card book entry may carry (v0.5). */
+export type CardBookAdvanced = Partial<
+  Pick<LoreEntry, "secondaryKeys" | "selectiveLogic" | "probability" | "sticky" | "cooldown" | "position" | "group" | "groupWeight" | "excludeRecursion" | "preventRecursion">
+>;
+
+export interface CardBookEntry {
+  name: string;
+  keys: string[];
+  content: string;
+  enabled: boolean;
+  constant: boolean;
+  priority: number;
+  /** v0.5: secondary keys (AND/NOT), probability, timers… (keys then holds only the primary ones). */
+  wi?: CardBookAdvanced;
 }
 
 export interface ConsolidationRecord {
@@ -132,7 +159,8 @@ export interface GameImage {
   id: string;
   /** File name inside the save's image folder. */
   file: string;
-  kind: "scene" | "character" | "manual";
+  /** v0.5: "background" (imported per location, Visual Novel) and "avatar" (per character). */
+  kind: "scene" | "character" | "manual" | "background" | "avatar";
   /** Location or character name. */
   subject: string;
   prompt: string;
