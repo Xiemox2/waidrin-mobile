@@ -166,7 +166,8 @@ export function Segmented<T extends string>({
   );
 }
 
-export const styles = StyleSheet.create({
+const makeStyles = () =>
+  StyleSheet.create({
   button: {
     paddingVertical: spacing(3),
     paddingHorizontal: spacing(4),
@@ -209,4 +210,10 @@ export const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   segmentText: { color: colors.text, fontSize: 14 },
-});
+  });
+
+export const styles = makeStyles();
+/** v0.6: re-reads the theme colors after applyTheme(). */
+export function refreshStyles(): void {
+  Object.assign(styles, makeStyles());
+}

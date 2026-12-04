@@ -9,6 +9,7 @@ import { effectiveBudgets } from "../game/memory";
 import type { MemorySettings as MemorySettingsType } from "../game/types";
 import { type LanguagePreference, setAppLanguage } from "../i18n";
 import { defaultToolsOn } from "../chat/toolsGate";
+import { AppearanceCard } from "../components/AppearanceCard";
 import { ToolsToggle } from "../components/ToolsToggle";
 import { useSettings } from "../settings/store";
 import { spacing } from "../theme";
@@ -105,6 +106,7 @@ export default function Settings() {
           onApply={(on, confirmedAt) => update((st) => ({ gameTools: { ...st.gameTools, enabled: on, confirmedAt: on ? confirmedAt : 0 } }))}
         />
       </Card>
+      <AppearanceCard />
       <MemorySettings />
       <Card>
         <Heading>{t("settingsDetail.title")}</Heading>

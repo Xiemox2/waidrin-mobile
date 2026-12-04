@@ -63,7 +63,8 @@ export function ErrorPopup({
   );
 }
 
-const s = StyleSheet.create({
+const makeOverlayStyles = () =>
+  StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", alignItems: "center", justifyContent: "center", padding: 24 },
   box: {
     backgroundColor: colors.panel,
@@ -78,4 +79,8 @@ const s = StyleSheet.create({
   title: { color: colors.gold, fontSize: 20, fontWeight: "700", marginTop: spacing(3), textAlign: "center" },
   message: { color: colors.text, fontSize: 15, marginTop: spacing(2), textAlign: "center", marginBottom: spacing(2) },
   tokens: { color: colors.lime, fontSize: 14, marginTop: spacing(2), fontVariant: ["tabular-nums"] },
-});
+  });
+const s = makeOverlayStyles();
+export function refreshOverlayStyles(): void {
+  Object.assign(s, makeOverlayStyles());
+}

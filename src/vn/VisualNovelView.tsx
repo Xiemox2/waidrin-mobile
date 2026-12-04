@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { ImageBackground, Pressable, ScrollView, Text, View } from "react-native";
 import { useGameExtras } from "../game/store";
 import { useSettings } from "../settings/store";
-import { colors, spacing } from "../theme";
+import { clampScale, colors, fontFamilyFor, spacing } from "../theme";
 import { buildVnPages } from "./emotion";
 import { blinkSprite, spriteFor, useAvatar, useBackground, useSprites } from "./library";
 import { Avatar2D } from "../avatar/AvatarStage";
@@ -24,6 +24,19 @@ export default function VisualNovelView({ busy }: { busy: boolean }) {
   const pageChars = useSettings((s) => s.vn.pageChars);
   const sets = useSprites((s) => s.sets);
   const { modelControl, motion } = useSettings((s) => s.avatar);
+  const { vnLayout, textScale, storyFont } = useSettings((s) => s.appearance);
+  const scale = clampScale(textScale);
+  // v0.6 layouts: classic (sprite centred, box below), side (sprite on the left, narrower box on the right), compact (small box).
+  const spriteBox =
+    vnLayout === "side"
+      ? { position: "absolute" as const, bottom: 0, left: 0, width: "48%" as const, top: "10%" as const }
+      : { position: "absolute" as const, bottom: 0, left: "10%" as const, right: "10%" as const, top: "8%" as const };
+  const boxStyle =
+    vnLayout === "side"
+      ? { marginLeft: "46%" as const, marginRight: spacing(2), marginBottom: spacing(3), minHeight: 150, maxHeight: "70%" as const }
+      : vnLayout === "compact"
+        ? { margin: spacing(2), minHeight: 90, maxHeight: "35%" as const }
+        : { margin: spacing(3), minHeight: 150, maxHeight: "55%" as const };
   const background = useBackground();
 
   const narrations = useMemo(() => events.map((e, i) => [e, i] as [Event, number]).filter(([e]) => e.type === "narration"), [events]);
@@ -81,7 +94,7 @@ export default function VisualNovelView({ busy }: { busy: boolean }) {
             gesture={gesture}
             talking={busy && back === 0 && last}
             motion={motion}
-            style={{ position: "absolute", bottom: 0, left: "10%", right: "10%", top: "8%" }}
+            style={spriteBox}
           />
         ) : null}
         <View style={{ flexDirection: "row", justifyContent: "space-between", position: "absolute", top: 8, left: 8, right: 8 }}>
@@ -112,11 +125,11 @@ export default function VisualNovelView({ busy }: { busy: boolean }) {
         <Pressable
           onPress={() => (last ? undefined : setPage(page + 1))}
           onLongPress={() => setPage(Math.max(0, page - 1))}
-          style={{ margin: spacing(3), minHeight: 150, maxHeight: "55%", backgroundColor: "#0d0905e6", borderColor: colors.gold, borderWidth: 1, borderRadius: 12, padding: spacing(3) }}
+          style={{ ...boxStyle, backgroundColor: "#0d0905e6", borderColor: colors.gold, borderWidth: 1, borderRadius: 12, padding: spacing(3) }}
         >
           {speaker ? <Text style={{ color: colors.cyan, fontWeight: "700", fontSize: 16, marginBottom: 4 }}>{speaker}</Text> : null}
           <ScrollView>
-            <Text style={{ color: colors.text, fontSize: 17, lineHeight: 25 }}>{p?.text ?? (busy ? "…" : "")}</Text>
+            <Text style={{ color: "#efe6d8", fontSize: 17 * scale, lineHeight: 25 * scale, fontFamily: fontFamilyFor(storyFont) }}>{p?.text ?? (busy ? "…" : "")}</Text>
           </ScrollView>
           <Text style={{ color: colors.muted, fontSize: 12, textAlign: "right", marginTop: 4 }}>
             {pages.length > 0 ? `${Math.min(page + 1, pages.length)}/${pages.length} ` : ""}
