@@ -15,7 +15,7 @@
 // ("[ex" + "pr:joy]") works with no extra state: an incomplete tag at the very end of the
 // text is simply held back until it is complete.
 
-export const GESTURES = ["nod", "shake", "jump", "tremble", "bow", "lean"] as const;
+export const GESTURES = ["nod", "shake", "jump", "tremble", "bow", "lean", "wave"] as const;
 export type GestureName = (typeof GESTURES)[number];
 
 export interface AvatarDirective {

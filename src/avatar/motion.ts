@@ -22,6 +22,8 @@ export const GESTURE_KEYFRAMES: Record<GestureName, Keyframe[]> = {
   tremble: [k(45, -4, 0), k(45, 4, 0), k(45, -4, 0), k(45, 4, 0), k(45, -3, 0), k(45, 3, 0), k(45, -2, 0), k(60, 0, 0)],
   bow: [k(260, 0, 22, 4, 0.99), k(320, 0, 22, 4, 0.99), k(280, 0, 0)],
   lean: [k(260, 12, 0, 5), k(420, 12, 0, 5), k(260, 0, 0)],
+  // v0.6.1 (the 3D avatar raises its arm; the 2D one wiggles).
+  wave: [k(120, 0, 0, -4), k(140, 0, 0, 4), k(140, 0, 0, -4), k(140, 0, 0, 4), k(120, 0, 0)],
 };
 
 export const gestureDuration = (g: GestureName) => GESTURE_KEYFRAMES[g].reduce((n, f) => n + f.ms, 0);

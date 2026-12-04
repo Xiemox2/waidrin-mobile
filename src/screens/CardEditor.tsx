@@ -17,6 +17,7 @@ import { updateExtras } from "../game/store";
 import { makeId } from "../game/text";
 import type { CardBookEntry, CharacterCard } from "../game/types";
 import { deleteCardAvatar, pickCardAvatar, readAvatarBytes } from "../vn/library";
+import { deleteCardVrm, pickCardVrm } from "../avatar/vrm/library";
 import { colors, spacing } from "../theme";
 
 export function blankCard(): CharacterCard {
@@ -117,6 +118,33 @@ export default function CardEditor({ initial, isNew, onClose }: { initial: Chara
           </View>
         </View>
         <Muted>{t("editor.avatarHint")}</Muted>
+        <Label>{t("vrm.label")}</Label>
+        <Muted>{card.vrm ? t("vrm.has") : t("vrm.none")}</Muted>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          <Button
+            title={t("vrm.pick")}
+            variant="secondary"
+            onPress={async () => {
+              try {
+                const uri = await pickCardVrm(card.id);
+                if (uri) set({ vrm: uri });
+              } catch (e) {
+                Alert.alert(t("common.error"), errorMessage(e));
+              }
+            }}
+          />
+          {card.vrm ? (
+            <Button
+              title={t("vrm.remove")}
+              variant="ghost"
+              onPress={async () => {
+                await deleteCardVrm(card.vrm);
+                set({ vrm: undefined });
+              }}
+            />
+          ) : null}
+        </View>
+        <Muted>{t("vrm.hint")}</Muted>
       </Card>
 
       <Card>

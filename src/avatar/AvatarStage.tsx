@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Image, StyleSheet, View } from "react-native";
 import { BREATH, GESTURE_KEYFRAMES, TALK, blinkDelay } from "./motion";
 import { type AvatarRendererProps, DEFAULT_RENDERER, getAvatarRenderer, registerAvatarRenderer } from "./renderer";
+import { useSettings } from "../settings/store";
+import { VrmAvatar } from "./vrm/VrmAvatar";
 
 const fill = StyleSheet.absoluteFillObject;
 
@@ -131,8 +133,21 @@ export function SpriteAvatar({ uri, blinkUri, gesture, talking, motion = true, r
 
 registerAvatarRenderer(DEFAULT_RENDERER, SpriteAvatar);
 
-/** The registered renderer (today always the 2D sprite one). */
+registerAvatarRenderer("vrm", (props: AvatarRendererProps) =>
+  props.vrmUri ? <VrmAvatar {...props} vrmUri={props.vrmUri} /> : <SpriteAvatar {...props} />,
+);
+
+/**
+ * The avatar: the 3D (VRM) renderer when the character has a .vrm and 3D is on (falls back
+ * to the 2D sprite if the model fails to load), else the 2D sprite renderer.
+ */
 export function Avatar2D(props: AvatarRendererProps) {
+  const use3d = useSettings((s) => s.avatar.use3d !== false);
+  const [failed, setFailed] = useState<string | null>(null);
+  if (props.vrmUri && use3d && failed !== props.vrmUri) {
+    const uri = props.vrmUri;
+    return <VrmAvatar {...props} vrmUri={uri} onFail={() => setFailed(uri)} />;
+  }
   const Renderer = getAvatarRenderer() ?? SpriteAvatar;
   return <Renderer {...props} />;
 }

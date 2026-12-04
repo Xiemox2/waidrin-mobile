@@ -87,6 +87,8 @@ export interface CharacterCard {
   characterVersion?: string;
   /** Avatar image URI on this phone (the card PNG itself, or one the user picked). */
   avatar?: string;
+  /** v0.6.1: 3D avatar (.vrm) URI on this phone (documentDirectory/vrm/). */
+  vrm?: string;
   /** Unknown fields of the original card (extensions…), kept on export. */
   extensions?: Record<string, unknown>;
 }
@@ -167,7 +169,7 @@ export interface GameImage {
   /** File name inside the save's image folder. */
   file: string;
   /** v0.5: "background" (imported per location, Visual Novel) and "avatar" (per character). */
-  kind: "scene" | "character" | "manual" | "background" | "avatar";
+  kind: "scene" | "character" | "manual" | "background" | "avatar" | "vrm";
   /** Location or character name. */
   subject: string;
   prompt: string;

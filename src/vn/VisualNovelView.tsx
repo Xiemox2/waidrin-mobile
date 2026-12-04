@@ -13,6 +13,7 @@ import { clampScale, colors, fontFamilyFor, spacing } from "../theme";
 import { buildVnPages } from "./emotion";
 import { blinkSprite, spriteFor, useAvatar, useBackground, useSprites } from "./library";
 import { Avatar2D } from "../avatar/AvatarStage";
+import { useVrm } from "../avatar/vrm/library";
 import type { AvatarGesture } from "../avatar/renderer";
 
 export default function VisualNovelView({ busy }: { busy: boolean }) {
@@ -64,6 +65,7 @@ export default function VisualNovelView({ busy }: { busy: boolean }) {
   const p = pages[Math.min(page, Math.max(0, pages.length - 1))];
   const speaker = p?.speaker && p.speaker !== protagonist ? p.speaker : null;
   const avatar = useAvatar(speaker);
+  const vrm = useVrm(speaker);
   // The model's expression when it gave one (and control is on); otherwise the keyword classifier.
   const expression = modelControl && p?.expression ? p.expression : (p?.emotion ?? "neutral");
   const sprite = speaker ? (spriteFor(sets, speaker, expression) ?? avatar) : null;
@@ -86,8 +88,9 @@ export default function VisualNovelView({ busy }: { busy: boolean }) {
   return (
     <ImageBackground source={background ? { uri: background } : undefined} style={{ flex: 1, backgroundColor: "#120d08" }} resizeMode="cover">
       <View style={{ flex: 1, justifyContent: "flex-end" }}>
-        {sprite ? (
+        {sprite || vrm ? (
           <Avatar2D
+            vrmUri={vrm}
             uri={sprite}
             blinkUri={blinkUri}
             expression={expression}

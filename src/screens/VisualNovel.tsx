@@ -12,6 +12,7 @@ import { useGameExtras, useRuntime } from "../game/store";
 import { imageUri } from "../images/service";
 import { type AvatarSettings, useSettings, type VnSettings } from "../settings/store";
 import { colors, spacing } from "../theme";
+import { addGameVrm, removeGameVrm } from "../avatar/vrm/library";
 import { addGameImage, deleteSpriteSet, importSpriteFolder, importSpriteZip, useSprites } from "../vn/library";
 
 function Thumb({ uri }: { uri: string | null }) {
@@ -67,6 +68,8 @@ export default function VisualNovel() {
         <Toggle label={t("avatar.modelControl")} value={avatar.modelControl} onChange={(modelControl) => setAvatar({ modelControl })} />
         <Muted>{t("avatar.modelControlHelp")}</Muted>
         <Toggle label={t("avatar.motion")} value={avatar.motion} onChange={(motion) => setAvatar({ motion })} />
+        <Toggle label={t("vrm.use3d")} value={avatar.use3d !== false} onChange={(use3d) => setAvatar({ use3d })} />
+        <Muted>{t("vrm.use3dHelp")}</Muted>
         <Muted>{t("avatar.format")}</Muted>
       </Card>
 
@@ -114,6 +117,16 @@ export default function VisualNovel() {
                 <Thumb uri={imageOf("avatar", c.name) ?? imageOf("character", c.name)} />
                 <Text style={[styles.text, { flex: 1 }]}>{c.name}</Text>
                 <Button title={t("vn.pick")} variant="secondary" disabled={working} onPress={() => run(() => addGameImage("avatar", c.name))} />
+                <Button
+                  title={imageOf("vrm", c.name) ? "3D ✓" : "3D"}
+                  variant="ghost"
+                  disabled={working}
+                  onPress={() =>
+                    imageOf("vrm", c.name)
+                      ? confirmDestructive(t("vrm.remove"), c.name, () => run(async () => (await removeGameVrm(c.name), true)))
+                      : run(() => addGameVrm(c.name))
+                  }
+                />
               </View>
             ))
           : null}

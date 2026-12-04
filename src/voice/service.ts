@@ -11,6 +11,8 @@ import * as Speech from "expo-speech";
 import { bytesToBase64 } from "../game/cards";
 import { getSettings } from "../settings/store";
 import { buildSpeechRequest, cleanForSpeech, splitForSpeech } from "./types";
+import { endSpeaking, startSpeaking } from "./speaking";
+import { ttsCharsPerSecond } from "../avatar/vrm/mapping";
 
 let player: AudioPlayer | null = null;
 let generation = 0;
@@ -19,6 +21,7 @@ const speechLang = (lang: string) => (lang === "es" ? "es-MX" : "en-US");
 
 export async function stopSpeaking(): Promise<void> {
   generation++;
+  endSpeaking();
   await Speech.stop().catch(() => undefined);
   if (player) {
     try {
@@ -39,9 +42,22 @@ export async function speak(text: string, lang: string): Promise<void> {
   const clean = cleanForSpeech(stripAvatarTags(text));
   if (!clean) return;
   if (v.tts === "system") {
-    for (const part of splitForSpeech(clean)) {
-      Speech.speak(part, { language: speechLang(lang), rate: v.rate, pitch: v.pitch, voice: v.systemVoice || undefined });
-    }
+    const parts = splitForSpeech(clean);
+    startSpeaking(clean, ttsCharsPerSecond(v.rate));
+    parts.forEach((part, i) => {
+      Speech.speak(part, {
+        language: speechLang(lang),
+        rate: v.rate,
+        pitch: v.pitch,
+        voice: v.systemVoice || undefined,
+        onDone:
+          i === parts.length - 1
+            ? () => {
+                if (my === generation) endSpeaking();
+              }
+            : undefined,
+      });
+    });
     return;
   }
   const { url, body } = buildSpeechRequest(v, clean.slice(0, 4000));
@@ -54,6 +70,9 @@ export async function speak(text: string, lang: string): Promise<void> {
   if (my !== generation) return;
   player = createAudioPlayer({ uri });
   player.play();
+  // Lip sync: the text spread over the audio length when known (else the usual speed).
+  const seconds = Number(player.duration) || 0;
+  startSpeaking(clean, seconds > 0.5 ? clean.length / seconds : ttsCharsPerSecond(1));
 }
 
 export async function systemVoices(lang: string): Promise<{ id: string; name: string }[]> {

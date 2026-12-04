@@ -27,6 +27,10 @@ export interface AvatarRendererProps {
   /** Idle breathing / blinking / gestures; false = only crossfade. */
   motion?: boolean;
   resizeMode?: "contain" | "cover";
+  /** v0.6.1: a .vrm for this character → the 3D renderer is used (if enabled). */
+  vrmUri?: string | null;
+  /** v0.6.1: full body instead of the bust (3D companion mode). */
+  fullBody?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
