@@ -21,5 +21,21 @@ export function askToolsWarning(): Promise<boolean> {
   });
 }
 
+/** v0.6: the same kind of warning for plugins. */
+export function askPluginWarning(name: string): Promise<boolean> {
+  const t = i18n.t.bind(i18n);
+  return new Promise((resolve) => {
+    Alert.alert(
+      t("plugins.warnTitle", { name }),
+      t("plugins.warnBody"),
+      [
+        { text: t("common.cancel"), style: "cancel", onPress: () => resolve(false) },
+        { text: t("plugins.warnConfirm"), style: "destructive", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+}
+
 /** Switch handler: ON asks first, OFF applies directly. */
 export const switchTools = (next: boolean, apply: (on: boolean, confirmedAt: number) => void | Promise<void>) => changeToolsSwitch(next, askToolsWarning, apply);
