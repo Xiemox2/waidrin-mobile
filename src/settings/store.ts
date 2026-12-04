@@ -2,7 +2,7 @@
 // App settings (backend configuration, languages). Secrets live in ./secrets.ts.
 
 import { DEFAULT_CHAT_MEMORY_SETTINGS } from "../chat/memory";
-import { type AppearanceSettings, DEFAULT_APPEARANCE } from "../theme";
+import { type AppearanceSettings, DEFAULT_APPEARANCE, migrateAppearance } from "../theme";
 import { type BackupSettings, DEFAULT_BACKUP_SETTINGS } from "../game/backup";
 import { DEFAULT_DIRECTOR_SETTINGS, type DirectorSettings } from "../game/director";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -272,7 +272,7 @@ export const useSettings = create<SettingsState>()(
           director: { ...current.director, ...(p.director ?? {}) },
           chatMemory: { ...current.chatMemory, ...(p.chatMemory ?? {}) },
           backup: { ...current.backup, ...(p.backup ?? {}) },
-          appearance: { ...current.appearance, ...(p.appearance ?? {}) },
+          appearance: migrateAppearance(p.appearance), // v0.7.0: new default theme unless one was picked
           sync: { ...current.sync, ...(p.sync ?? {}) },
         };
       },

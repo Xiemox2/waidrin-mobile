@@ -136,7 +136,7 @@ function HttpConfigEditor({ kind }: { kind: "api" | "lan" }) {
             <Text
               key={m}
               onPress={() => set({ model: m })}
-              style={[styles.segment, styles.segmentText, m === config.model && { backgroundColor: colors.gold, color: "#1b140c" }]}
+              style={[styles.segment, styles.segmentText, m === config.model && { backgroundColor: colors.gold, color: colors.onAccent }]}
             >
               {m}
             </Text>

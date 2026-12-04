@@ -38,7 +38,7 @@ export function Button({
         : variant === "ghost"
           ? "transparent"
           : colors.panelAlt;
-  const fg = variant === "primary" || variant === "danger" ? "#1b140c" : colors.text;
+  const fg = variant === "primary" ? colors.onAccent : variant === "danger" ? "#1b140c" : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -159,7 +159,7 @@ export function Segmented<T extends string>({
           onPress={() => onChange(o.value)}
           style={[styles.segment, o.value === value && { backgroundColor: colors.gold }]}
         >
-          <Text style={[styles.segmentText, o.value === value && { color: "#1b140c" }]}>{o.label}</Text>
+          <Text style={[styles.segmentText, o.value === value && { color: colors.onAccent }]}>{o.label}</Text>
         </Pressable>
       ))}
     </View>
