@@ -5,7 +5,7 @@ Hecho con React Native + Expo. En español y en inglés desde el inicio.
 
 > Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
-Estado: **v0.5.1** (v0.5.0 = Fase 4: memoria vectorial, World Info avanzado, novela visual, editor de cards y sincronización LAN; v0.5.1 = avatar controlado por el modelo y herramientas con advertencia), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
+Estado: **v0.6.0** (Fase 5: modo director, agentes avanzados, editor de lorebook, temas, plugins, multijugador LAN básico, imágenes en red, copias automáticas y compresión de memoria), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
 
 [English below](#english)
 
@@ -37,6 +37,29 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 - **Embebido:** llama.cpp corre dentro de la app. Un *registro de runtimes* (`src/backends/device/registry.ts`) permite agregar otros después (otra compilación de llama.cpp, QNN/Hexagon, etc.).
 
 **llama.cpp actualizable:** la versión de llama.cpp es la que trae el paquete `llama.rn`. Para actualizarla se cambia la versión en `package.json` y GitHub Actions compila un APK nuevo. La versión exacta se ve en *Ajustes → Motor de IA → En el teléfono*.
+
+## v0.6.0: Fase 5
+
+- **Modo Director** (☰ → Memoria; plan visible solo en ☰ → Depuración):
+  - Plan privado de ~1k tokens (arcos, tensiones, objetivos, próximos momentos, secretos), activado por defecto.
+  - Se actualiza cada N turnos y en momentos clave (lugar o personaje nuevo, gran suceso).
+  - Solo entra en el prompt de narración, dentro de su presupuesto, y nunca se muestra en la historia.
+  - Va con la partida, en el ZIP (`director.json`) y en la sincronización LAN.
+- **Compresión inteligente de la memoria**: elimina duplicados y, cerca del límite, el modelo resume conservando los datos clave. Un resultado inseguro se descarta.
+- **Agente avanzado** (Chat / Agente): plan por pasos, memoria de tareas persistente por chat y delegación a un agente ayudante.
+- **Editor de lorebook**: búsqueda, filtros, edición en lote, duplicar, fusionar, vista previa de activación e importar / exportar.
+- **Apariencia** (Ajustes): temas oscuro / claro / medianoche, acento, tamaño y fuente del texto, diseños de la novela visual.
+- **Plugins declarativos** (☰ → Plugins; [docs/PLUGINS.md](docs/PLUGINS.md)): hooks de prompt, /comandos y paneles. Sin código; se importan desactivados y se activan con advertencia.
+- **Multijugador LAN básico** (☰ → Multijugador LAN): anfitrión y jugadores por turnos sobre la sincronización LAN.
+- **Imágenes en otro dispositivo**: búsqueda en la red de Local Dream / Nightmare. La orquestación de RAM solo se hace si el servidor es local.
+- **Copias de seguridad automáticas** (☰ → Partidas): ZIP periódico en una carpeta, con rotación.
+
+### Límites honestos de la v0.6.0
+- Nada se probó en un teléfono (comprobación de tipos, `tests/v06.test.ts` y la compilación en CI).
+- El director y la compresión hacen peticiones extra al modelo.
+- El multijugador es básico: turnos, sondeo, sin roles, y el anfitrión debe tener la app abierta.
+- Las copias automáticas solo se hacen con la app abierta.
+- Detalles en el [CHANGELOG](CHANGELOG.md).
 
 ## v0.5.1: avatar controlado por el modelo y herramientas con advertencia
 
@@ -262,6 +285,7 @@ tests/phase2.test.ts  pruebas unitarias de memoria, lorebook, cards, partidas y 
 tests/phase3.test.ts  pruebas de cards en lote, manifiestos de herramientas, agente (servidor falso) y chats
 tests/v04.test.ts     pruebas de la Fase 3: ZIP, ramas, chats de grupo, ajustes/punto rojo, imágenes y voz
 tests/v041.test.ts    pruebas de la orquestación con Local Dream / Nightmare (simulaciones) y del backend de Nightmare
+tests/v06.test.ts     pruebas de la Fase 5: director, compresión, copias, editor de lorebook, búsqueda de imágenes, agente, plugins, multijugador y temas
 tests/v051.test.ts    pruebas de la v0.5.1: etiquetas del avatar en streaming y puerta de las herramientas
 tests/v05.test.ts     pruebas de la Fase 4: World Info, RAG, herramientas, novela visual, exportar cards y protocolo de sincronización
   i18n/               es.ts, en.ts
@@ -311,6 +335,18 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 - The API key is stored in `expo-secure-store`.
 - ES/EN UI, using Spanish when the device language is Spanish, plus a separate story-language setting.
 - A GitHub Actions workflow that builds a release APK with `expo prebuild` + `gradlew assembleRelease`, without EAS.
+
+**v0.6.0 (Phase 5) adds:**
+- **Director Mode** (on by default): a private ~1k-token plan (arcs, tensions, goals, next beats, secrets), refreshed every N turns and at turning points (new place / character / major event), injected only into the narration prompt within its budget, never shown except in Debug, saved in the game ZIP (`director.json`) and LAN sync.
+- **Smart memory compression**: cross-layer dedupe, then an LLM rewrite near the budget keeping key facts; unsafe results (lost names, not shorter, empty) are rejected.
+- **Advanced agent** in Chat/Agent: `make_plan`, persistent `task_memory` per chat, `delegate` to a helper sub-agent.
+- **Full lorebook editor**: search, filters, bulk edit, duplicate, merge, activation preview, import/export.
+- **Themes**: dark/light/midnight, accent colour, story text size and font, VN layouts.
+- **Declarative plugins** (`docs/PLUGINS.md`): prompt hooks, /commands, panels; no code; imported disabled, enabled through a warning.
+- **Basic LAN multiplayer**: one host and turn-taking players on the LAN sync server.
+- **Local Dream / Nightmare over the LAN**: subnet discovery; RAM orchestration only when the server is local.
+- **Automatic backups** with rotation.
+- **Honest limits:** untested on a phone; director/compression cost extra model requests; multiplayer is turn-based polling without roles; backups only run while the app is open.
 
 **v0.5.1 adds:**
 - **Avatar driven by the model in real time**: the model writes hidden inline tags (`[expr:happy]`, `[expr:Name=angry]`, `[anim:nod]`, `[anim:Name=jump]`; gestures nod, shake, jump, tremble, bow, lean). They are parsed while streaming (tags split across chunks work), hidden from the text, and change the expression / play the gesture at once. 2D animation with RN's native Animated: expression crossfade, idle breathing, a talking bob while text streams, blinking (only if the pack has a `blink` / `eyes_closed` sprite) and gestures. The system prompt lists the expressions the sprite pack offers; with no tags the keyword classifier is used. Works in Visual Novel mode and in Chat/Agent (live header avatar + per-message expression). Can be turned off (nothing is added to the prompt). An `AvatarRenderer` interface is ready for Live2D/3D (not implemented).

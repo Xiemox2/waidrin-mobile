@@ -2,6 +2,35 @@
 
 Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
+## v0.6.0 — Fase 5 (modo director, agentes avanzados, editor de lorebook, temas, plugins, multijugador LAN, imágenes en red, copias automáticas, compresión de memoria)
+
+### Nuevo
+- **Modo Director** (activado por defecto; ☰ → Memoria): un plan oculto de unos 1k tokens con arcos, tensiones, objetivos, próximos momentos y secretos.
+  - Es independiente del «pensar» visible del modelo y nunca aparece en la historia; solo se ve en ☰ → Depuración.
+  - Se actualiza al empezar, cada N turnos (6 por defecto) y en momentos clave: lugar nuevo, personaje nuevo o un gran suceso detectado por palabras clave es/en.
+  - Entra solo en el prompt de narración, dentro de su presupuesto (contado en el presupuesto de contexto). Si algo se filtrara a una narración, se quita.
+  - Se guarda con la partida, va en el ZIP (`director.json`) y viaja en la sincronización LAN.
+- **Compresión inteligente de la memoria**: primero se quitan frases repetidas entre capas (sin modelo). Si una capa sigue por encima del 85 % de su presupuesto, el modelo la reescribe conservando los datos clave, que van a una categoría «Datos clave». Un resultado que pierde nombres, no es más corto o está vacío se descarta. Automático (desactivable) y con un botón «Comprimir ahora».
+- **Agente avanzado** en Chat / Agente (se elige al crear el chat):
+  - `make_plan`: plan por pasos.
+  - `task_memory`: lista de tareas persistente en el chat, visible en sus ajustes.
+  - `delegate`: un agente ayudante con las mismas herramientas, sin delegación propia y con 3 pasos como máximo.
+- **Editor de lorebook completo**: búsqueda, filtros (activas, desactivadas, constantes, activas ahora, avanzadas, por origen), selección múltiple (activar, desactivar, constante, borrar), duplicar, fusionar y vista previa de lo que activaría un texto con las reglas reales. Importar / exportar World Info como antes.
+- **Temas y personalización** (Ajustes → Apariencia): oscuro, claro o medianoche; color de acento (6 predefinidos o #hex); tamaño y fuente del texto de la historia; diseño de la novela visual (clásico, lateral, compacto).
+- **Plugins declarativos** (☰ → Plugins, formato en `docs/PLUGINS.md`): texto para los prompts, /comandos y paneles. Sin código ni red; los importados empiezan desactivados y activarlos pide confirmar una advertencia. Incluye un plugin de ejemplo.
+- **Multijugador LAN (básico)** (☰ → Multijugador LAN): un anfitrión y jugadores por turnos en la misma partida, compartiendo el protagonista. Usa el servidor y el código de la sincronización LAN; el anfitrión narra las acciones de los jugadores y puede saltar turnos. Roles, permisos y tiempo real quedan para la Fase 6.
+- **Local Dream / Nightmare en otro dispositivo de la red**: botón «Buscar en la red local» (puertos 8081 / 8820 de tu subred). Con un servidor remoto no se hace la orquestación de RAM ni se abre la app; esta sigue igual cuando el servidor es el mismo teléfono.
+- **Copia de seguridad automática** (☰ → Partidas): ZIP cada N horas en una carpeta elegida, de la partida abierta o de todas, conservando las K más recientes de cada partida. Solo se borran archivos `waidrin-backup-…`.
+- Pruebas nuevas: `tests/v06.test.ts`.
+
+### Límites
+- **Nada se probó en un teléfono** (comprobación de tipos, pruebas unitarias y compilación en CI).
+- **Modo Director y compresión:** dependen de que el modelo devuelva JSON válido; con modelos pequeños el plan puede ser pobre. Cada actualización del director y cada compresión es una petición extra al modelo.
+- **Multijugador:** es solo por turnos, con sondeo cada 2,5 s y sin roles. El anfitrión debe tener la app abierta. Usa el servidor TCP experimental de la sincronización LAN.
+- **Imágenes en red:** la búsqueda solo mira tu /24 y los puertos por defecto, y el servidor de la otra app tiene que aceptar conexiones de red. Local Dream normalmente escucha solo en 127.0.0.1 y necesita su opción de red.
+- **Temas:** el tamaño de texto afecta a la historia, a los chats y a la novela visual, no a toda la interfaz. Al cambiar el tema la pantalla se recarga. El cuadro de diálogo de la novela visual sigue oscuro.
+- **Copias automáticas:** solo se hacen con la app abierta (al arrancar y tras cada turno); no hay tarea en segundo plano.
+
 ## v0.5.1 — avatar controlado por el modelo y herramientas con advertencia
 
 ### Nuevo
