@@ -8,7 +8,7 @@ import { abort, back, getState, hydrateState, isAbortError, setStateStorage, use
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { activateBackend } from "./src/backends";
 import { ErrorPopup, ProcessingOverlay } from "./src/components/Overlays";
@@ -30,7 +30,10 @@ import Lorebook from "./src/screens/Lorebook";
 import Memory from "./src/screens/Memory";
 import Saves from "./src/screens/Saves";
 import Settings from "./src/screens/Settings";
+import Sync from "./src/screens/Sync";
 import Tools from "./src/screens/Tools";
+import VectorMemory from "./src/screens/VectorMemory";
+import VisualNovel from "./src/screens/VisualNovel";
 import { CharacterSelect, Connection, Genre, ScenarioSetup, Welcome } from "./src/screens/Wizard";
 import { loadSecrets } from "./src/settings/secrets";
 import { useSettings } from "./src/settings/store";
@@ -49,6 +52,9 @@ type Panel =
   | "tools"
   | "memory"
   | "lorebook"
+  | "vectors"
+  | "vn"
+  | "sync"
   | "cards"
   | "images"
   | "voice"
@@ -66,6 +72,9 @@ const PANEL_TITLES: Record<Exclude<Panel, null | "menu">, string> = {
   tools: "menu.tools",
   memory: "memory.title",
   lorebook: "lore.title",
+  vectors: "menu.vectors",
+  vn: "menu.vn",
+  sync: "menu.sync",
   cards: "menu.cards",
   debug: "menu.debug",
   settings: "settings.title",
@@ -74,6 +83,7 @@ const PANEL_TITLES: Record<Exclude<Panel, null | "menu">, string> = {
 
 const SLOW_STEPS: AppStepId[] = [
   "consolidatingMemory",
+  "researching",
   "generatingWorld",
   "generatingProtagonist",
   "generatingStartingLocation",
@@ -180,7 +190,7 @@ function Main() {
         {panel && (
           <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg }}>
             {panel === "menu" && (
-              <View style={{ padding: 16 }}>
+              <ScrollView contentContainerStyle={{ padding: 16 }}>
                 {(
                   [
                     ["saves", t("menu.saves")],
@@ -190,7 +200,10 @@ function Main() {
                     ["tools", t("menu.tools")],
                     ["memory", t("menu.memory")],
                     ["lorebook", t("menu.lorebook")],
+                    ["vectors", t("menu.vectors")],
                     ["cards", t("menu.cards")],
+                    ["vn", t("menu.vn")],
+                    ["sync", t("menu.sync")],
                     ["images", t("menu.images")],
                     ["voice", t("menu.voice")],
                     ["debug", t("menu.debug")],
@@ -227,11 +240,14 @@ function Main() {
                 >
                   <Text style={{ color: colors.gold, fontSize: 18 }}>{t("menu.reset")}</Text>
                 </Pressable>
-              </View>
+              </ScrollView>
             )}
             {panel === "saves" && <Saves onOpened={() => setPanel(null)} />}
             {panel === "branches" && <Branches onSwitched={() => setPanel(null)} />}
             {panel === "style" && <Style />}
+            {panel === "vectors" && <VectorMemory />}
+            {panel === "vn" && <VisualNovel />}
+            {panel === "sync" && <Sync />}
             {panel === "images" && <ImageSettings />}
             {panel === "voice" && <VoiceSettings />}
             {panel === "chatMode" && <ChatMode />}

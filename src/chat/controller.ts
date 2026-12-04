@@ -13,6 +13,9 @@ import { chatInputBudget, getChatTransport } from "./deviceTransport";
 import { cleanGroupReply, groupHistoryFor, groupMembers, groupSystemPrompt, isGroup, pickSpeakers } from "./group";
 import { buildSystemPrompt, dropDanglingToolCalls, trimHistory } from "./prompt";
 import { ChatManager } from "./sessions";
+import { getState } from "@waidrin/engine";
+import { builtinContext } from "../game/gameTools";
+import { BUILTIN_TOOLS, isBuiltin, runBuiltinTool } from "./builtinTools";
 import { enabledTools, installTools, useTools } from "./toolStore";
 import { executeTool, parseToolPackage, type ToolManifest, usesNetwork } from "./tools";
 import type { CharacterCard } from "../game/types";
@@ -47,8 +50,11 @@ export async function sendChat(
 ): Promise<ChatMessage[]> {
   return withBusy(async () => {
     const toolsState = useTools.getState();
-    const tools = session.agent ? enabledTools() : [];
+    // v0.5: the built-in story-memory / lorebook tools of the loaded game are offered too.
+    const builtins = session.agent && getSettings().gameTools.builtins && getState().events.length > 0 ? BUILTIN_TOOLS : [];
+    const tools = session.agent ? [...builtins, ...enabledTools()] : [];
     const runTool = async (tool: ToolManifest, args: unknown, call: ToolCall) => {
+      if (isBuiltin(tool.name)) return { content: await runBuiltinTool(tool.name, (args ?? {}) as Record<string, unknown>, builtinContext()) };
       if (usesNetwork(tool) && useTools.getState().confirmNetwork && !(await confirm(tool, call))) {
         return { content: "The user declined to run this tool.", error: true };
       }

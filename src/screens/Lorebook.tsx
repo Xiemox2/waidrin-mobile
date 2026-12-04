@@ -1,20 +1,59 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Editable lorebook of the current game (keywords + relevance).
+// v0.5: advanced World Info fields and SillyTavern World Info import / export.
 
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
+import { strToU8 } from "fflate";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { CommitField } from "../components/CommitField";
-import { confirmDestructive } from "../components/confirm";
-import { Button, Card, Heading, Muted, NumberField, Toggle, styles } from "../components/ui";
-import { clampRelevance, newEntry, parseKeywordList } from "../game/lorebook";
-import { updateExtras, useGameExtras, useRuntime } from "../game/store";
+import { confirmDestructive, errorMessage } from "../components/confirm";
+import { Button, Card, Heading, Label, Muted, NumberField, Segmented, Toggle, styles } from "../components/ui";
+import { archiveFileName } from "../game/archive";
+import { exportBytes } from "../game/controller";
+import { clampRelevance, newEntry, parseKeywordList, upsertEntry } from "../game/lorebook";
+import { getExtras, updateExtras, useGameExtras, useRuntime } from "../game/store";
 import { approxTokens, normalizeForMatch } from "../game/text";
-import type { LoreEntry } from "../game/types";
+import type { LoreEntry, LorePosition, SelectiveLogic } from "../game/types";
+import { parseWorldInfo, toSillyTavernWorldInfo } from "../game/worldInfo";
+import i18n from "../i18n";
 import { colors, spacing } from "../theme";
+
+function AdvancedFields({ entry, set }: { entry: LoreEntry; set: (patch: Partial<LoreEntry>) => void }) {
+  const { t } = useTranslation();
+  const num = (v: number | undefined, d: number) => v ?? d;
+  return (
+    <View style={{ borderLeftWidth: 2, borderLeftColor: colors.border, paddingLeft: 8 }}>
+      <Muted>{t("wi.regexHint")}</Muted>
+      <CommitField label={t("wi.secondaryKeys")} value={(entry.secondaryKeys ?? []).join(", ")} onCommit={(text) => set({ secondaryKeys: parseKeywordList(text) })} />
+      <Label>{t("wi.logic")}</Label>
+      <Segmented<SelectiveLogic>
+        options={(["andAny", "andAll", "notAny", "notAll"] as const).map((v) => ({ value: v, label: t(`wi.logic_${v}`) }))}
+        value={entry.selectiveLogic ?? "andAny"}
+        onChange={(selectiveLogic) => set({ selectiveLogic })}
+      />
+      <Label>{t("wi.position")}</Label>
+      <Segmented<LorePosition>
+        options={(["before", "after", "end"] as const).map((v) => ({ value: v, label: t(`wi.position_${v}`) }))}
+        value={entry.position ?? "after"}
+        onChange={(position) => set({ position })}
+      />
+      <NumberField key={`p-${entry.id}-${entry.probability}`} label={t("wi.probability")} value={num(entry.probability, 100)} onChange={(n) => set({ probability: Math.max(0, Math.min(100, n)) })} />
+      <NumberField key={`s-${entry.id}-${entry.sticky}`} label={t("wi.sticky")} value={num(entry.sticky, 0)} onChange={(n) => set({ sticky: Math.max(0, n) })} />
+      <NumberField key={`c-${entry.id}-${entry.cooldown}`} label={t("wi.cooldown")} value={num(entry.cooldown, 0)} onChange={(n) => set({ cooldown: Math.max(0, n) })} />
+      <CommitField label={t("wi.group")} value={entry.group ?? ""} onCommit={(group) => set({ group: group.trim() || undefined })} />
+      <NumberField key={`g-${entry.id}-${entry.groupWeight}`} label={t("wi.groupWeight")} value={num(entry.groupWeight, 100)} onChange={(n) => set({ groupWeight: Math.max(0, n) })} />
+      <Toggle label={t("wi.excludeRecursion")} value={entry.excludeRecursion ?? false} onChange={(excludeRecursion) => set({ excludeRecursion })} />
+      <Toggle label={t("wi.preventRecursion")} value={entry.preventRecursion ?? false} onChange={(preventRecursion) => set({ preventRecursion })} />
+    </View>
+  );
+}
 
 function EntryEditor({ entry }: { entry: LoreEntry }) {
   const { t } = useTranslation();
+  const [advanced, setAdvanced] = useState(false);
   const set = (patch: Partial<LoreEntry>) =>
     updateExtras((e) => ({
       ...e,
@@ -37,6 +76,8 @@ function EntryEditor({ entry }: { entry: LoreEntry }) {
       />
       <Toggle label={t("lore.enabled")} value={entry.enabled} onChange={(enabled) => set({ enabled })} />
       <Toggle label={t("lore.constant")} value={entry.constant} onChange={(constant) => set({ constant })} />
+      <Toggle label={t("wi.advanced")} value={advanced} onChange={setAdvanced} />
+      {advanced ? <AdvancedFields entry={entry} set={set} /> : null}
       <Button
         title={t("lore.delete")}
         variant="ghost"
@@ -48,6 +89,33 @@ function EntryEditor({ entry }: { entry: LoreEntry }) {
       />
     </View>
   );
+}
+
+async function importWorldInfo() {
+  const t = i18n.t.bind(i18n);
+  try {
+    const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: ["application/json", "text/plain", "*/*"] });
+    if (result.canceled || !result.assets?.[0]) return;
+    const uri = result.assets[0].uri;
+    const text = await FileSystem.readAsStringAsync(uri);
+    FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+    const entries = parseWorldInfo(text.replace(/^\uFEFF/, ""));
+    updateExtras((e) => ({ ...e, lorebook: entries.reduce((list, entry) => upsertEntry(list, entry), e.lorebook) }));
+    Alert.alert(t("lore.title"), t("wi.imported", { count: entries.length }));
+  } catch (e) {
+    Alert.alert(t("common.error"), errorMessage(e));
+  }
+}
+
+async function exportWorldInfo() {
+  const t = i18n.t.bind(i18n);
+  try {
+    const json = JSON.stringify(toSillyTavernWorldInfo(getExtras().lorebook), null, 2);
+    const name = await exportBytes(`${archiveFileName(useRuntime.getState().currentSaveName || "lorebook").replace(/\.zip$/, "")}-worldinfo.json`, "application/json", strToU8(json));
+    Alert.alert(t("lore.title"), t("wi.exported", { name }));
+  } catch (e) {
+    Alert.alert(t("common.error"), errorMessage(e));
+  }
 }
 
 export default function Lorebook() {
@@ -84,6 +152,10 @@ export default function Lorebook() {
             setQuery("");
           }}
         />
+      </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Button title={t("wi.import")} variant="secondary" style={{ flex: 1 }} onPress={importWorldInfo} />
+        <Button title={t("wi.export")} variant="secondary" style={{ flex: 1 }} disabled={lorebook.length === 0} onPress={exportWorldInfo} />
       </View>
       <Muted>{t("lore.count", { count: lorebook.length })}</Muted>
       {lorebook.length === 0 && <Muted>{t("lore.empty")}</Muted>}
