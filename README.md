@@ -5,7 +5,7 @@ Hecho con React Native + Expo. En español y en inglés desde el inicio.
 
 > Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
-Estado: **v0.3.0** (Fase 2 + modo Chat / Agente), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
+Estado: **v0.4.0** (Fase 3: imágenes, chats de grupo, voz, estilo, ramas y ZIP), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
 
 [English below](#english)
 
@@ -37,6 +37,53 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 - **Embebido:** llama.cpp corre dentro de la app. Un *registro de runtimes* (`src/backends/device/registry.ts`) permite agregar otros después (otra compilación de llama.cpp, QNN/Hexagon, etc.).
 
 **llama.cpp actualizable:** la versión de llama.cpp es la que trae el paquete `llama.rn`. Para actualizarla se cambia la versión en `package.json` y GitHub Actions compila un APK nuevo. La versión exacta se ve en *Ajustes → Motor de IA → En el teléfono*.
+
+## v0.4.0: Fase 3
+
+### Arreglado: protagonista sin preguntas de género/raza
+- Al crear el protagonista con la IA ya no hay botones de género ni raza. La app pone **«humano»** y le dice al modelo *«human (you choose the gender)»*: el modelo elige el género y lo escribe en la ficha. Si quieres otra cosa, usa tu propia card.
+
+### Imágenes (☰ → Imágenes)
+- **Motor de imágenes intercambiable**:
+  - **Local Dream** (SD 1.5 / SDXL en la NPU Snapdragon): Local Dream trae un *servidor backend* (`POST /generate`, respuesta SSE). Abre Local Dream en el mismo teléfono, carga un modelo, déjalo abierto y usa `http://127.0.0.1:8081`. Los modelos y LoRAs se importan dentro de Local Dream.
+  - **WebUI** (AUTOMATIC1111 / Forge / SD.Next, `/sdapi/v1/txt2img`) en tu PC o red local: modelo (checkpoint), **LoRAs** (`<lora:nombre:peso>`) y **escalador** (*hires fix*: factor y upscaler).
+  - **API compatible con OpenAI** (`/images/generations`, `b64_json`).
+  - **En el dispositivo**: opción reservada, **no disponible**. Ver límites.
+- Prompt de estilo, prompt negativo, tamaño, pasos, CFG y semilla. Botón «Probar».
+- **Automático (interruptor)**: genera una imagen al entrar en un **lugar nuevo** y/o al conocer un **personaje nuevo**, en una cola de una en una. También se puede pedir a mano (🖼 en las tarjetas de lugar/personaje del chat).
+- Las imágenes se guardan **con la partida** (`images/<partida>/`) y se borran con ella.
+
+### Chats de grupo (☰ → Chat / Agente)
+- Al crear un chat puedes elegir **varias cards**. Modos de turno: **por turnos** (rota), **todos responden**, **por mención** (responde quien nombres) y **manual** (tú eliges con los botones «Que responda:»). Se cambia también en ⚙.
+- Cada personaje ve sus propias frases como suyas y las de los demás con su nombre, así no se confunden. Funciona con el agente y las herramientas.
+
+### Voz (☰ → Voz)
+- **Leer en voz alta** (🔊 en cada narración y mensaje, y lectura automática opcional): con el **TTS del sistema Android** (elige voz, velocidad y tono) o un **servidor HTTP compatible con OpenAI** (`/v1/audio/speech`), por ejemplo **Kokoro-FastAPI** (voz por defecto `ef_dora`).
+- **Dictado** (🎤 en la caja de texto): con el **reconocimiento de voz del sistema** (`expo-speech-recognition`) o grabando y mandando el audio a un servidor **Whisper** (`/v1/audio/transcriptions`).
+
+### Estilo por partida (☰ → Estilo de narración)
+- Tono, largo de la narración, persona (1.ª/2.ª/3.ª), tiempo verbal, cantidad de diálogo e instrucciones libres. Se inyecta al final del prompt de narración por un gancho del motor (`getNarrationStyle`).
+
+### Ramas / viaje en el tiempo (☰ → Ramas)
+- Tras cada turno se guarda un punto de control (estado del motor + memoria + lorebook). Toca **⑂** en una acción tuya del chat para **volver a antes de ese turno**: se crea una **rama nueva** y la anterior se conserva.
+- Pantalla de ramas en árbol: cambiar de rama, renombrar y borrar (la rama actual no se borra). Máximo de puntos de control por rama en Ajustes → Ajustes detallados (60 por defecto).
+
+### Exportar / importar partidas en ZIP (☰ → Mis partidas)
+- **Exportar ZIP** por partida: se elige una carpeta una vez (permiso SAF, p. ej. Descargas). Dentro: `info.json`, `metadata.json`, `state.json`, `chat.json`, `characters.json`, `lorebook.json`, `memory.json`, `summary.json`, `vectors.json`, `config.json`, `branches.json` e `images/`. Sin claves de API.
+- **Importar ZIP**: importa todo por defecto; se pueden desmarcar **ramas**, **imágenes** y **vectores**. Los mensajes del modelo y tus ediciones siempre se importan.
+- Si la partida ya existe (mismo id o mismo nombre): **Reemplazar**, **Renombrar** (importa como «Nombre (2)») o **Exportar la actual y reemplazar**.
+
+### Ajustes detallados y punto rojo
+- Samplers por motor (temperatura, top-p, top-k, min-p, penalizaciones, semilla…). Un **punto rojo ●** marca las opciones que el modelo o el motor elegido **no usa** (p. ej. top-k con la API de OpenAI, MoE sin capas en GPU, LoRAs/escalador con Local Dream, prompt negativo con la API de imágenes, consolidación cada N turnos con la automática apagada). Toca el punto para ver por qué.
+
+### Límites honestos de la v0.4.0
+- **Stable Diffusion dentro de la app (NPU o CPU) no está hecho.** Local Dream es CC BY-NC 4.0 y el runtime QNN de Qualcomm es propietario, así que no se puede meter en una app AGPL. Se usa la API HTTP de Local Dream (app aparte). La opción «En el dispositivo» queda reservada en la interfaz y da un error claro.
+- Local Dream tiene que estar abierto con un modelo cargado; Android puede cerrarlo en segundo plano. Generar imágenes a la vez que el modelo de texto en el teléfono puede quedarse sin RAM.
+- Sin backend de ComfyUI todavía. El escalador solo es el *hires fix* de WebUI (no el `/upscale` de Local Dream). Las respuestas de imagen por URL (no `b64_json`) no se soportan.
+- **Kokoro / sherpa-onnx dentro de la app no está hecho** (pesa cientos de MB y requiere módulo nativo). Se usa el TTS/STT de Android o un servidor HTTP (Kokoro-FastAPI, whisper.cpp server…). La calidad del TTS del sistema depende del motor instalado (Google, Samsung…).
+- `vectors.json` es un marcador vacío (los vectores / RAG llegan en la Fase 4).
+- Una partida de la v0.3 tiene puntos de control solo a partir de su siguiente turno.
+- **No se probó en un teléfono real ni en el emulador.** Lo nuevo está cubierto con pruebas unitarias (`tests/v04.test.ts`: ZIP ida y vuelta, ramas, turnos de grupo, ajustes/punto rojo, constructores de peticiones de imagen y voz con servidores falsos) y la compilación de CI.
 
 ## v0.3.0: cards en lote y modo Chat / Agente
 
@@ -120,12 +167,15 @@ packages/engine/      Motor de Waidrin adaptado (AGPL-3.0, atribución original)
   test/flow.test.ts   prueba de punta a punta con un servidor SSE falso
 src/
   backends/           http.ts (API/LAN), device/ (llama.rn + LoRAs/MoE + registro de runtimes)
-  game/               Fase 2: memory, lorebook, cards, cardBatch, consolidation, saves (lógica pura) + runner, controller, store
-  chat/               v0.3: modo Chat / Agente: tools (manifiestos), agent (bucle), transport (OpenAI/llama.rn), prompt, sessions
-  screens/            Wizard, Chat, ChatMode, Tools, Saves, Memory, Lorebook, Cards, Debug, BackendSettings, Settings, About
+  game/               Fase 2: memory, lorebook, cards, cardBatch, consolidation, saves (lógica pura) + runner, controller, store; v0.4: branches, archive (ZIP), style
+  chat/               v0.3: modo Chat / Agente: tools (manifiestos), agent (bucle), transport (OpenAI/llama.rn), prompt, sessions; v0.4: group (chats de grupo)
+  images/             v0.4: backends de imágenes (Local Dream, WebUI, OpenAI) y cola por partida
+  voice/              v0.4: TTS (sistema / HTTP) y dictado (sistema / Whisper)
+  screens/            Wizard, Chat, ChatMode, Tools, Saves, Memory, Lorebook, Cards, Debug, BackendSettings, Settings, About, Branches, Style, ImageSettings, VoiceSettings
 tools/                herramientas de ejemplo para el agente + formato (README.md)
 tests/phase2.test.ts  pruebas unitarias de memoria, lorebook, cards, partidas y ganchos del motor
 tests/phase3.test.ts  pruebas de cards en lote, manifiestos de herramientas, agente (servidor falso) y chats
+tests/v04.test.ts     pruebas de la Fase 3: ZIP, ramas, chats de grupo, ajustes/punto rojo, imágenes y voz
   i18n/               es.ts, en.ts
   settings/           ajustes (AsyncStorage) y claves (SecureStore)
 plugins/              plugin de Expo para firmar el APK de release
@@ -149,7 +199,8 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 
 - **Waidrin**: Copyright © 2025 Philipp Emanuel Weidmann y colaboradores (`context.ts`: bubbltaco). GNU AGPL v3 o posterior. <https://github.com/p-e-w/waidrin> (commit `1171787`).
 - **Waidrin Mobile**: obra derivada, también bajo **GNU AGPL v3 o posterior** (ver [LICENSE](LICENSE) y [NOTICE.md](NOTICE.md)). Los archivos modificados lo indican en su cabecera.
-- **llama.rn** (MIT) y **llama.cpp** (MIT).
+- **llama.rn** (MIT) y **llama.cpp** (MIT). **fflate** (MIT), **expo-speech-recognition** (MIT).
+- **Local Dream** (CC BY-NC 4.0) no se incluye: solo se habla con su servidor HTTP.
 - Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
 ---
@@ -171,6 +222,17 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 - The API key is stored in `expo-secure-store`.
 - ES/EN UI, using Spanish when the device language is Spanish, plus a separate story-language setting.
 - A GitHub Actions workflow that builds a release APK with `expo prebuild` + `gradlew assembleRelease`, without EAS.
+
+**v0.4.0 (Phase 3) adds:**
+- **Fix:** no gender/race buttons when the AI creates the protagonist; the app uses "human" and tells the model to choose the gender.
+- **Images** (☰ → Images) with a pluggable backend: **Local Dream** (SD 1.5/SDXL on the Snapdragon NPU, through its backend server at `http://127.0.0.1:8081` on the same phone; models and LoRAs are imported in Local Dream), **WebUI** (A1111/Forge `/sdapi/v1/txt2img` with checkpoint, LoRAs and hires-fix upscaler) or an **OpenAI-compatible images API**. Optional automatic images for new places/characters (serial queue) plus manual 🖼; images are stored with the save.
+- **Group chats** in Chat/Agent mode: several cards with round-robin, everyone, by-mention or manual turns; each character sees its own lines as its own.
+- **Voice**: read aloud (🔊, optional auto-read) with Android system TTS or an OpenAI-compatible `/v1/audio/speech` server such as Kokoro-FastAPI; dictation (🎤) with the system recognizer or a Whisper `/v1/audio/transcriptions` server.
+- **Per-game style** (tone, length, POV, tense, dialogue, free instructions) injected through the `getNarrationStyle` engine hook.
+- **Branches / time travel**: a checkpoint after every turn; ⑂ on one of your actions goes back to before it on a new branch; branch tree screen (switch, rename, delete).
+- **ZIP export/import** (`info`, `metadata`, `state`, `chat`, `characters`, `lorebook`, `memory`, `summary`, `vectors`, `config`, `branches` JSON + `images/`, no API keys). Import takes everything by default (branches, images and vectors can be unchecked); on a conflict: Replace / Rename / Export current then replace.
+- **Detailed settings** (samplers per backend, checkpoints, export folder) with a **red dot ●** on options the selected model/backend doesn't use.
+- **Honest limits:** no Stable Diffusion inside the app (Local Dream is CC BY-NC and QNN is proprietary; the "On device" image option is reserved and reports that it's unavailable); no in-app Kokoro/sherpa-onnx (system or HTTP voice instead); no ComfyUI backend or Local Dream upscale yet; `vectors.json` is a placeholder until Phase 4; not tested on a real phone or emulator, only unit tests (`tests/v04.test.ts`) and the CI build.
 
 **v0.3.0 adds:**
 - **Character Cards without gender/race questions**: the engine only knows male/female and human/elf/dwarf, so card characters always get "human" and a gender inferred from the card (default male). Those values are never sent to the model for card characters; the card's description rules.

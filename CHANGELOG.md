@@ -2,6 +2,26 @@
 
 Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
+## v0.4.0 — Fase 3 (imágenes, grupos, voz, estilo, ramas, ZIP)
+
+### Arreglado
+- Protagonista generado por la IA: se quitaron los botones de género y raza. Se usa «humano» y el modelo elige el género.
+
+### Nuevo
+- **Imágenes** con motor intercambiable: Local Dream (servidor HTTP, NPU), WebUI A1111/Forge (modelo, LoRAs, escalador hires fix) y API de imágenes compatible con OpenAI. Imágenes automáticas de lugares/personajes nuevos (interruptor) o a mano; se guardan con la partida.
+- **Chats de grupo** en el modo Chat / Agente: varias cards; turnos rotativos, todos, por mención o manual.
+- **Voz**: TTS del sistema o servidor HTTP (Kokoro-FastAPI); dictado con el reconocedor del sistema o un servidor Whisper.
+- **Estilo de narración por partida** (gancho `getNarrationStyle`).
+- **Ramas / viaje en el tiempo**: puntos de control por turno, volver atrás creando una rama, árbol de ramas.
+- **Exportar/importar partidas en ZIP** con JSON internos e imágenes; opciones al importar y Reemplazar / Renombrar / Exportar y reemplazar si ya existe.
+- **Ajustes detallados**: samplers por motor, máximo de puntos de control, carpeta de exportación; **punto rojo** en opciones que el motor no usa.
+- Pruebas unitarias nuevas (`tests/v04.test.ts`).
+
+### Límites
+- Sin Stable Diffusion dentro de la app (licencias de Local Dream/QNN); la opción «En el dispositivo» está reservada.
+- Sin Kokoro/sherpa-onnx dentro de la app; sin ComfyUI; `vectors.json` vacío hasta la Fase 4.
+- No probado en un teléfono real.
+
 ## v0.3.0 — Cards en lote y modo Chat / Agente
 
 ### Arreglado
