@@ -4,27 +4,79 @@
 import { abort, type Event, isAbortError, type StoredState, useStateStore } from "@waidrin/engine";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Image, Pressable, Text, TextInput, View } from "react-native";
+import { errorMessage } from "../components/confirm";
+import { travelBackTo } from "../game/controller";
+import { generateForCharacter, generateForScene, imageUri, useImageQueue } from "../images/service";
+import { useSettings } from "../settings/store";
+import { DictationButton } from "../voice/Dictation";
+import { speak } from "../voice/service";
 import { ErrorPopup } from "../components/Overlays";
 import { RichText } from "../components/RichText";
 import { Button, Card, Muted, styles } from "../components/ui";
 import { runNext } from "../game/runner";
-import { type AppStepId, getExtras } from "../game/store";
+import { type AppStepId, useGameExtras, useRuntime } from "../game/store";
 import { colors, spacing } from "../theme";
 
-function isCardCharacter(name: string): boolean {
-  return getExtras().cards.some((card) => card.name === name);
+function StoryImage({ kind, subject, onGenerate }: { kind: "scene" | "character"; subject: string; onGenerate: () => void }) {
+  const { t } = useTranslation();
+  const images = useGameExtras((s) => s.images);
+  const saveId = useRuntime((s) => s.currentSaveId);
+  const enabled = useSettings((s) => s.images.enabled);
+  const queue = useImageQueue((s) => s.running);
+  const img = [...(images ?? [])].reverse().find((i) => i.kind === kind && i.subject === subject);
+  if (img && saveId) {
+    return (
+      <Image
+        source={{ uri: imageUri(saveId, img.file) }}
+        style={{ width: "100%", aspectRatio: img.width && img.height ? img.width / img.height : 1, borderRadius: 8, marginTop: 8 }}
+        resizeMode="cover"
+      />
+    );
+  }
+  if (!enabled) return null;
+  return (
+    <Pressable onPress={onGenerate} style={{ marginTop: 6 }}>
+      <Text style={{ color: colors.gold, fontSize: 13 }}>{queue === subject ? `⏳ ${t("images.generating")}` : `🖼 ${t("images.generate")}`}</Text>
+    </Pressable>
+  );
 }
 
-function EventView({ event, state }: { event: Event; state: StoredState }) {
-  const { t } = useTranslation();
+function EventView({ event, index, state }: { event: Event; index: number; state: StoredState }) {
+  const { t, i18n } = useTranslation();
+  const busy = useRuntime((s) => s.busy);
   switch (event.type) {
     case "narration":
-      return <View style={{ paddingHorizontal: spacing(1) }}>{event.text ? <RichText text={event.text} /> : null}</View>;
+      return (
+        <View style={{ paddingHorizontal: spacing(1) }}>
+          {event.text ? <RichText text={event.text} /> : null}
+          {event.text ? (
+            <Pressable onPress={() => speak(event.text, state.language).catch((e) => Alert.alert(t("voice.ttsError"), errorMessage(e)))} hitSlop={8} style={{ alignSelf: "flex-end", marginTop: -6, marginBottom: 6 }}>
+              <Text style={{ color: colors.muted, fontSize: 16 }}>🔊</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      );
     case "action":
       return (
-        <View style={{ alignSelf: "flex-end", maxWidth: "90%", marginBottom: 12 }}>
-          <Text style={{ color: colors.action, fontSize: 16, fontStyle: "italic", textAlign: "right" }}>» {event.action}</Text>
+        <View style={{ alignSelf: "flex-end", maxWidth: "90%", marginBottom: 12, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Pressable
+            disabled={busy}
+            hitSlop={8}
+            accessibilityLabel={t("branches.goBack")}
+            onPress={() =>
+              Alert.alert(t("branches.goBack"), t("branches.goBackConfirm", { action: event.action }), [
+                { text: t("common.cancel"), style: "cancel" },
+                {
+                  text: t("branches.goBackOk"),
+                  onPress: () => travelBackTo(index).catch((e) => Alert.alert(t("common.error"), errorMessage(e))),
+                },
+              ])
+            }
+          >
+            <Text style={{ color: colors.muted, fontSize: 16 }}>⑂</Text>
+          </Pressable>
+          <Text style={{ color: colors.action, fontSize: 16, fontStyle: "italic", textAlign: "right", flexShrink: 1 }}>» {event.action}</Text>
         </View>
       );
     case "character_introduction": {
@@ -34,13 +86,9 @@ function EventView({ event, state }: { event: Event; state: StoredState }) {
         <Card style={{ borderLeftWidth: 4, borderLeftColor: colors.cyan }}>
           <Muted>{t("chat.meet")}</Muted>
           <Text style={[styles.text, { fontWeight: "700", color: colors.cyan, fontSize: 18 }]}>{c.name}</Text>
-          {/* Card characters: gender/race are automatic placeholders, so they are not shown. */}
-          {!isCardCharacter(c.name) && (
-            <Muted>
-              {t(`character.${c.gender}`)} · {t(`character.${c.race}`)}
-            </Muted>
-          )}
+          {/* v0.4: gender/race are engine placeholders and are not shown; the biography rules. */}
           <Text style={[styles.text, { marginTop: 6, fontSize: 15 }]}>{c.biography}</Text>
+          <StoryImage kind="character" subject={c.name} onGenerate={() => generateForCharacter(c.name)} />
         </Card>
       );
     }
@@ -59,6 +107,7 @@ function EventView({ event, state }: { event: Event; state: StoredState }) {
             <Text style={[styles.heading, { fontSize: 20, marginBottom: 4 }]}>{t("chat.entering", { name: l.name })}</Text>
             <Muted>{t(`chat.locationType.${l.type}`)}</Muted>
             <Text style={[styles.text, { marginTop: 6, fontSize: 15 }]}>{l.description}</Text>
+            <StoryImage kind="scene" subject={l.name} onGenerate={() => generateForScene(event.locationIndex)} />
           </Card>
         </View>
       );
@@ -96,6 +145,12 @@ export default function Chat() {
     } finally {
       setBusy(false);
     }
+    // Phase 3: read the new narration aloud.
+    const voice = useSettings.getState().voice;
+    if (voice.autoRead && voice.tts !== "off") {
+      const last = [...useStateStore.getState().events].reverse().find((e) => e.type === "narration");
+      if (last?.type === "narration" && last.text) speak(last.text, useStateStore.getState().language).catch(() => undefined);
+    }
   };
 
   // Generate the opening narration and actions after entering the chat view.
@@ -119,7 +174,7 @@ export default function Chat() {
         ref={listRef}
         data={events}
         keyExtractor={(_, i) => String(i)}
-        renderItem={({ item }) => <EventView event={item} state={state} />}
+        renderItem={({ item, index }) => <EventView event={item} index={index} state={state} />}
         contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(6) }}
       />
       <View style={{ borderTopWidth: 1, borderTopColor: colors.border, padding: spacing(3), backgroundColor: colors.panel }}>
@@ -161,6 +216,7 @@ export default function Chat() {
                 }}
                 returnKeyType="send"
               />
+              <DictationButton lang={state.language} onText={(text) => setCustom((c) => (c ? `${c} ${text}` : text))} />
               <Button
                 title={t("chat.send")}
                 disabled={!custom.trim()}
