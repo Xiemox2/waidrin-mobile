@@ -37,6 +37,13 @@ export interface EngineHooks {
    * prompt and given priority over the default style instructions.
    */
   getNarrationStyle?: (state: State) => string | null | undefined;
+
+  /**
+   * v0.5: text placed after the instructions of every main prompt (World Info entries
+   * with position "end", like SillyTavern's "at depth 0"). Called right after
+   * getPromptExtras for the same prompt; its tokens are subtracted from the budget too.
+   */
+  getPromptSuffix?: (state: State, promptText: string) => string | null | undefined;
 }
 
 let hooks: EngineHooks = {};

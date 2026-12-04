@@ -13,6 +13,7 @@ import * as IntentLauncher from "expo-intent-launcher";
 import { Alert, Linking } from "react-native";
 import { getDeviceBackend } from "../backends";
 import { holdDevice, waitDeviceIdle } from "../backends/device/gate";
+import { unloadEmbeddings } from "../rag/embedder";
 import { getExtras, updateExtras, useRuntime } from "../game/store";
 import { makeId } from "../game/text";
 import type { GameImage } from "../game/types";
@@ -51,7 +52,10 @@ function orchestratorDeps(): OrchestratorDeps {
       await waitDeviceIdle();
       return unblock;
     },
-    releaseText: () => getDeviceBackend().unload(),
+    releaseText: async () => {
+      await unloadEmbeddings(); // v0.5: the RAG embeddings model too
+      await getDeviceBackend().unload();
+    },
     reloadText: () => getDeviceBackend().ensureLoaded(),
     isInstalled: (pkg) =>
       IntentLauncher.getApplicationIconAsync(pkg).then(

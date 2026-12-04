@@ -9,7 +9,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test:engine": "tsx packages/engine/test/flow.test.ts",
-    "test:unit": "tsx tests/phase2.test.ts && tsx tests/phase3.test.ts && tsx tests/v04.test.ts && tsx tests/v041.test.ts",
+    "test:unit": "tsx tests/phase2.test.ts && tsx tests/phase3.test.ts && tsx tests/v04.test.ts && tsx tests/v041.test.ts && tsx tests/v05.test.ts",
     "prebuild:android": "expo prebuild --platform android --no-install"
   },
   "dependencies": {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // GGUF model files (and, since Phase 2, GGUF LoRA adapters) stored in the app's private
-// documents folder: models/ and loras/.
+// documents folder: models/ and loras/ (v0.5: embeddings/ for RAG).
 
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
@@ -11,7 +11,7 @@ export interface ModelFile {
   size: number;
 }
 
-export type GgufFolder = "models" | "loras";
+export type GgufFolder = "models" | "loras" | "embeddings";
 
 const folderDir = (folder: GgufFolder) => `${FileSystem.documentDirectory}${folder}/`;
 

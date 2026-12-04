@@ -3,6 +3,7 @@
 
 import { abort, getState, initialState, reset, useStateStore } from "@waidrin/engine";
 import Constants from "expo-constants";
+import { deleteVectorStore, indexCurrentGame, loadVectorStore, saveVectorStore } from "../rag/service";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { activateBackend } from "../backends";
@@ -159,6 +160,7 @@ export async function deleteGame(id: string): Promise<void> {
   await saving;
   await saves.remove(id);
   await FileSystem.deleteAsync(imagesDir(id), { idempotent: true }).catch(() => undefined);
+  await deleteVectorStore(id).catch(() => undefined);
   if (isCurrent) {
     useRuntime.setState({ currentSaveId: null });
     const rest = await saves.list();
@@ -175,6 +177,7 @@ async function applyRestore(timeline: Timeline, restore: Restore): Promise<void>
     useGameExtras.setState({ ...getExtras(), ...restore.extras, timeline }, true);
   });
   await flush();
+  void indexCurrentGame(); // v0.5: drop / re-embed chunks of the other branch
 }
 
 /** Goes back to just before the action at `eventIndex`, in a new branch. */
@@ -246,6 +249,7 @@ export async function exportGame(id: string): Promise<string> {
     data,
     images: await readImages(id, data),
     appVersion: Constants.expoConfig?.version ?? "?",
+    vectorStore: await loadVectorStore(id),
   });
   const dir = await ensureExportDir();
   const name = archiveFileName(meta.name);
@@ -299,6 +303,8 @@ export async function storeImportedGame(game: ImportedGame, choice: ConflictChoi
     await FileSystem.deleteAsync(imagesDir(conflict.id), { idempotent: true });
     await saves.save(conflict.id, game.data, conflict.name);
     await writeImages(conflict.id, game.images);
+    await deleteVectorStore(conflict.id);
+    if (game.vectorStore) await saveVectorStore(conflict.id, game.vectorStore);
     if (isCurrent) {
       useRuntime.setState({ currentSaveId: null });
       await loadGame(conflict.id);
@@ -307,5 +313,6 @@ export async function storeImportedGame(game: ImportedGame, choice: ConflictChoi
   }
   const meta = await saves.create(uniqueName(list, game.name), game.data);
   await writeImages(meta.id, game.images);
+  if (game.vectorStore) await saveVectorStore(meta.id, game.vectorStore);
   return meta;
 }

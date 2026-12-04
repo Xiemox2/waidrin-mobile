@@ -3,9 +3,10 @@
 // Pure functions (no React Native), unit-tested in tests/phase2.test.ts.
 
 import type { Event, State } from "@waidrin/engine";
-import { findActiveEntries, formatEntry, newEntry, selectWithinBudget, upsertEntry } from "./lorebook";
+import { formatEntry, newEntry, selectWithinBudget, upsertEntry } from "./lorebook";
+import { activateLore, positionOf } from "./worldInfo";
 import { approxTokens, extractKeywords, normalizeForMatch, truncateToTokens } from "./text";
-import type { GameExtrasData, MacroCategory, MemoryLayers, MemorySettings } from "./types";
+import type { GameExtrasData, LorePosition, LoreTimer, MacroCategory, MemoryLayers, MemorySettings } from "./types";
 
 export type Lang = "es" | "en";
 
@@ -92,7 +93,20 @@ export interface Injection {
   layerTokens: { macro: number; recent: number; immediate: number };
   loreTokens: number;
   budgets: EffectiveBudgets;
-  entries: { id: string; title: string; score: number; hits: number }[];
+  entries: { id: string; title: string; score: number; hits: number; depth?: number; position?: string }[];
+  /** v0.5: lore with position "end" (goes after the instructions, see getPromptSuffix). */
+  endText: string;
+  /** v0.5: World Info sticky / cooldown state after this activation. */
+  timers: Record<string, LoreTimer>;
+  /** v0.5: retrieved memory (RAG) included in `text`. */
+  ragTokens: number;
+}
+
+export interface InjectionOptions {
+  /** Turn number for sticky / cooldown / probability (default extras.turn). */
+  turn?: number;
+  /** v0.5: chunks retrieved from the vector memory for this turn (already within its budget). */
+  ragText?: string;
 }
 
 /** Text the engine inserts into main prompts (see packages/engine/src/hooks.ts). */
@@ -101,6 +115,7 @@ export function buildInjection(
   settings: MemorySettings,
   inputLength: number,
   scanText: string,
+  opts: InjectionOptions = {},
 ): Injection {
   const budgets = effectiveBudgets(settings, inputLength);
   const parts: string[] = [];
@@ -109,20 +124,32 @@ export function buildInjection(
   const recent = settings.memoryEnabled ? truncateToTokens(extras.memory.recent.trim(), budgets.recent, "end") : "";
   const immediate = settings.memoryEnabled ? truncateToTokens(extras.memory.immediate.trim(), budgets.immediate) : "";
 
-  if (macro) parts.push(`Long-term memory of this adventure (stay consistent with it):\n\n${macro}`);
-  if (recent) parts.push(`Recent events (summary):\n\n${recent}`);
-  if (immediate) parts.push(`Current situation:\n\n${immediate}`);
-
   let loreTokens = 0;
   let entries: Injection["entries"] = [];
+  let timers = extras.loreTimers ?? {};
+  const byPosition: Record<LorePosition, string[]> = { before: [], after: [], end: [] };
   if (settings.loreEnabled && budgets.lore > 0) {
-    const { selected, tokens } = selectWithinBudget(findActiveEntries(extras.lorebook, scanText), budgets.lore);
-    if (selected.length > 0) {
-      parts.push(`Lore relevant right now:\n\n${selected.map((s) => formatEntry(s.entry)).join("\n\n")}`);
-      loreTokens = tokens;
-      entries = selected.map((s) => ({ id: s.entry.id, title: s.entry.title, score: s.score, hits: s.hits }));
-    }
+    const activation = activateLore(extras.lorebook, scanText, {
+      turn: opts.turn ?? extras.turn,
+      timers,
+      recursionDepth: settings.recursionDepth ?? 2,
+    });
+    timers = activation.timers;
+    const { selected, tokens } = selectWithinBudget(activation.active, budgets.lore);
+    for (const sel of selected) byPosition[positionOf(sel.entry)].push(formatEntry(sel.entry));
+    loreTokens = tokens;
+    const depthOf = new Map(activation.active.map((a) => [a.entry.id, a.depth]));
+    entries = selected.map((x) => ({ id: x.entry.id, title: x.entry.title, score: x.score, hits: x.hits, depth: depthOf.get(x.entry.id), position: positionOf(x.entry) }));
   }
+
+  if (byPosition.before.length > 0) parts.push(`Background lore:\n\n${byPosition.before.join("\n\n")}`);
+  if (macro) parts.push(`Long-term memory of this adventure (stay consistent with it):\n\n${macro}`);
+  if (recent) parts.push(`Recent events (summary):\n\n${recent}`);
+  const rag = (opts.ragText ?? "").trim();
+  if (rag) parts.push(`Earlier moments of this story related to what is happening now:\n\n${rag}`);
+  if (immediate) parts.push(`Current situation:\n\n${immediate}`);
+  if (byPosition.after.length > 0) parts.push(`Lore relevant right now:\n\n${byPosition.after.join("\n\n")}`);
+  const endText = byPosition.end.length > 0 ? `Keep in mind:\n\n${byPosition.end.join("\n\n")}` : "";
 
   return {
     // Paragraphs are separated by blank lines because Waidrin collapses single newlines.
@@ -131,6 +158,9 @@ export function buildInjection(
     loreTokens,
     budgets,
     entries,
+    endText,
+    timers,
+    ragTokens: approxTokens(rag),
   };
 }
 

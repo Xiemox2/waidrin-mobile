@@ -2,6 +2,8 @@
 // Drives Waidrin's state machine for the UI and adds the Phase 2 steps around it:
 // prompt extras (memory + lorebook), scene summaries into memory, turn counting and
 // automatic / manual memory consolidation, Character Cards.
+// v0.5: vector memory (retrieval before a turn, indexing after it), advanced World Info
+// (timers, "end" position through getPromptSuffix) and the game-mode tools step.
 
 import { getBackend, getState, next, setEngineHooks } from "@waidrin/engine";
 import { throttle } from "lodash";
@@ -14,6 +16,8 @@ import { applyConsolidation, buildInjection, buildScanText, captureSceneSummarie
 import { type AppStepId, getExtras, logTransition, updateExtras, useRuntime } from "./store";
 import i18n from "../i18n";
 import { queueAutoImages } from "../images/service";
+import { indexCurrentGame, retrieveForTurn } from "../rag/service";
+import { researchBeforeNarration } from "./gameTools";
 import { recordCheckpoint } from "./branches";
 import { buildStyleText } from "./style";
 import { normalizeForMatch } from "./text";
@@ -27,16 +31,21 @@ export function installEngineHooks(): void {
   setEngineHooks({
     getPromptExtras: (state, promptText) => {
       const settings = getSettings().memory;
-      if (!settings.memoryEnabled && !settings.loreEnabled) return "";
-      const injection = buildInjection(
-        getExtras(),
-        settings,
-        state.inputLength,
-        buildScanText(state.events, settings.scanDepth, promptText),
-      );
+      const { ragText, toolNotes } = useRuntime.getState();
+      const notes = toolNotes ? `Notes looked up for this turn:\n\n${toolNotes}` : "";
+      if (!settings.memoryEnabled && !settings.loreEnabled) {
+        useRuntime.setState({ lastInjection: null });
+        return [ragText ? `Earlier moments of this story related to what is happening now:\n\n${ragText}` : "", notes].filter(Boolean).join("\n\n");
+      }
+      const extras = getExtras();
+      const injection = buildInjection(extras, settings, state.inputLength, buildScanText(state.events, settings.scanDepth, promptText), { ragText });
       useRuntime.setState({ lastInjection: { ...injection, at: Date.now() } });
-      return injection.text;
+      // Sticky / cooldown timers changed: keep them with the game.
+      if (JSON.stringify(injection.timers) !== JSON.stringify(extras.loreTimers ?? {})) updateExtras((e) => ({ ...e, loreTimers: injection.timers }));
+      return [injection.text, notes].filter(Boolean).join("\n\n");
     },
+    // v0.5: World Info entries with position "end" (computed by the getPromptExtras call above).
+    getPromptSuffix: () => useRuntime.getState().lastInjection?.endText ?? "",
     getProtagonistOverride: (state) => {
       const extras = getExtras();
       const card = extras.protagonistCardId ? extras.cards.find((c) => c.id === extras.protagonistCardId) : undefined;
@@ -78,6 +87,7 @@ export async function runNext(action?: string, onProgress?: ProgressFn): Promise
   const from = getState().view;
   setBusy(1);
   try {
+    if (from === "chat" && action) await prepareTurn(action, progress);
     let lastStep = "";
     await next(action, (title, message, count, stepId) => {
       lastStep = stepId;
@@ -89,10 +99,33 @@ export async function runNext(action?: string, onProgress?: ProgressFn): Promise
       // The story just started: first checkpoint (time travel back to the beginning).
       checkpoint("");
       queueAutoImages();
+      void indexCurrentGame();
     }
   } finally {
+    useRuntime.setState({ ragText: "", toolNotes: "" });
     setBusy(-1);
   }
+}
+
+/** v0.5: before a turn — vector memory retrieval and the game-mode tools step. Never throws. */
+async function prepareTurn(action: string, progress: ProgressFn): Promise<void> {
+  const s = getSettings();
+  let ragText = "";
+  let toolNotes = "";
+  if (s.rag.enabled) {
+    progress("", "", 0, "retrievingMemory");
+    ragText = await retrieveForTurn(action);
+  }
+  if (s.gameTools.enabled) {
+    progress("", "", 0, "researching");
+    try {
+      toolNotes = await researchBeforeNarration(action, new AbortController().signal);
+      useRuntime.setState({ lastToolError: "" });
+    } catch (e) {
+      useRuntime.setState({ lastToolError: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  useRuntime.setState({ ragText, toolNotes });
 }
 
 /** Records the current point on the current branch (branching / time travel). */
@@ -118,6 +151,7 @@ async function afterTurn(progress: ProgressFn, action: string): Promise<void> {
   }
   checkpoint(action);
   queueAutoImages();
+  void indexCurrentGame();
 }
 
 async function consolidate(progress: ProgressFn): Promise<void> {

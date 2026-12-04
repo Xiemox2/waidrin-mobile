@@ -28,7 +28,7 @@ export function updateExtras(fn: (e: GameExtrasData) => GameExtrasData): void {
   useGameExtras.setState(fn(useGameExtras.getState()), true);
 }
 
-export type AppStepId = StepId | "consolidatingMemory";
+export type AppStepId = StepId | "consolidatingMemory" | "retrievingMemory" | "researching";
 
 /** Non-persisted runtime info (what the state machine is doing; debug panel). */
 export interface RuntimeState {
@@ -40,6 +40,11 @@ export interface RuntimeState {
   currentSaveName: string;
   lastAutosave: number;
   history: { at: number; from: string; to: string; step?: string }[];
+  /** v0.5: chunks retrieved from the vector memory for the turn being generated. */
+  ragText: string;
+  /** v0.5: notes from the game-mode tools for the turn being generated. */
+  toolNotes: string;
+  lastToolError: string;
 }
 
 export const useRuntime = create<RuntimeState>()(() => ({
@@ -51,6 +56,9 @@ export const useRuntime = create<RuntimeState>()(() => ({
   currentSaveName: "",
   lastAutosave: 0,
   history: [],
+  ragText: "",
+  toolNotes: "",
+  lastToolError: "",
 }));
 
 export function logTransition(from: string, to: string, step?: string): void {

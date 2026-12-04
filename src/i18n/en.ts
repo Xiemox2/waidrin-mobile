@@ -143,6 +143,8 @@ const en = {
   },
   steps: {
     consolidatingMemory: "Consolidating memory",
+    retrievingMemory: "Searching the vector memory",
+    researching: "Looking things up with tools",
     narrating: "Narrating",
     checkingConnection: "Checking connection",
     checkingConnectionMsg: "If this takes longer than a few seconds, something is probably wrong",

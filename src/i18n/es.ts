@@ -144,6 +144,8 @@ const es: Translations = {
   },
   steps: {
     consolidatingMemory: "Consolidando memoria",
+    retrievingMemory: "Buscando en la memoria vectorial",
+    researching: "Consultando con herramientas",
     narrating: "Narrando",
     checkingConnection: "Comprobando conexión",
     checkingConnectionMsg: "Si tarda más de unos segundos, probablemente algo está mal",

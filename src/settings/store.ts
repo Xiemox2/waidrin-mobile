@@ -8,6 +8,39 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_MEMORY_SETTINGS, type MemorySettings } from "../game/types";
 import type { LanguagePreference } from "../i18n";
 import { DEFAULT_IMAGE_SETTINGS, type ImageSettings } from "../images/types";
+import { DEFAULT_RAG_SETTINGS, type RagSettings } from "../rag/types";
+
+/** v0.5: tools in game mode. */
+export interface GameToolsSettings {
+  enabled: boolean;
+  /** Max tool calls before each narration. */
+  maxSteps: number;
+  /** Built-in tools that read this game's memory / lorebook. */
+  builtins: boolean;
+  /** Also the installed tools (☰ → Tools). */
+  installed: boolean;
+}
+export const DEFAULT_GAME_TOOLS: GameToolsSettings = { enabled: false, maxSteps: 2, builtins: true, installed: false };
+
+/** v0.5: visual novel mode. */
+export interface VnSettings {
+  enabled: boolean;
+  /** Characters per dialogue page. */
+  pageChars: number;
+  /** Show avatars in the game's chat view too. */
+  avatarsInChat: boolean;
+}
+export const DEFAULT_VN_SETTINGS: VnSettings = { enabled: false, pageChars: 320, avatarsInChat: true };
+
+/** v0.5: LAN sync. */
+export interface SyncSettings {
+  port: number;
+  /** Device name shown to the other device. */
+  deviceName: string;
+  /** Last host used as a client. */
+  lastHost: string;
+}
+export const DEFAULT_SYNC_SETTINGS: SyncSettings = { port: 8765, deviceName: "", lastHost: "" };
 import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from "../voice/types";
 
 export type BackendKind = "api" | "lan" | "device";
@@ -103,6 +136,14 @@ export interface SettingsState {
   exportDirUri: string;
   /** Branching: checkpoints kept per branch. */
   maxCheckpoints: number;
+  /** v0.5: RAG / vector memory. */
+  rag: RagSettings;
+  /** v0.5: tools in game mode (a research step before the narration). */
+  gameTools: GameToolsSettings;
+  /** v0.5: visual novel mode. */
+  vn: VnSettings;
+  /** v0.5: LAN sync (this device as a server / client). */
+  sync: SyncSettings;
   update: (fn: (s: SettingsState) => Partial<SettingsState>) => void;
 }
 
@@ -158,6 +199,10 @@ export const defaultSettings: Omit<SettingsState, "update"> = {
   voice: DEFAULT_VOICE_SETTINGS,
   exportDirUri: "",
   maxCheckpoints: 60,
+  rag: DEFAULT_RAG_SETTINGS,
+  gameTools: DEFAULT_GAME_TOOLS,
+  vn: DEFAULT_VN_SETTINGS,
+  sync: DEFAULT_SYNC_SETTINGS,
 };
 
 export const useSettings = create<SettingsState>()(
@@ -182,6 +227,10 @@ export const useSettings = create<SettingsState>()(
           memory: { ...current.memory, ...(p.memory ?? {}) },
           images: { ...current.images, ...(p.images ?? {}) },
           voice: { ...current.voice, ...(p.voice ?? {}) },
+          rag: { ...current.rag, ...(p.rag ?? {}) },
+          gameTools: { ...current.gameTools, ...(p.gameTools ?? {}) },
+          vn: { ...current.vn, ...(p.vn ?? {}) },
+          sync: { ...current.sync, ...(p.sync ?? {}) },
         };
       },
     },

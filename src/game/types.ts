@@ -32,6 +32,36 @@ export interface LoreEntry {
   constant: boolean;
   source: LoreSource;
   updatedAt: number;
+  // --- v0.5 advanced World Info (all optional; see worldInfo.ts) ---
+  /** Secondary keys, combined with the primary ones by `selectiveLogic`. */
+  secondaryKeys?: string[];
+  selectiveLogic?: SelectiveLogic;
+  /** 0-100 chance of activating when matched (default 100). */
+  probability?: number;
+  /** Stays active this many turns after activating. */
+  sticky?: number;
+  /** Cannot activate again for this many turns after it ends. */
+  cooldown?: number;
+  /** Where it goes: before the memory layers, after them (default) or right after the instructions. */
+  position?: LorePosition;
+  /** Only one entry of a group is used per turn (chosen by weight). */
+  group?: string;
+  groupWeight?: number;
+  /** Not activated by the content of other entries (recursion). */
+  excludeRecursion?: boolean;
+  /** Its content does not activate other entries. */
+  preventRecursion?: boolean;
+}
+
+export type SelectiveLogic = "andAny" | "andAll" | "notAny" | "notAll";
+export type LorePosition = "before" | "after" | "end";
+
+/** Per-entry timed effects (sticky / cooldown), by turn number. */
+export interface LoreTimer {
+  /** Turn in which the entry last activated. */
+  lastTurn: number;
+  stickyUntil: number;
+  cooldownUntil: number;
 }
 
 /** Normalised Character Card (V1/V2/V3). */
@@ -78,6 +108,8 @@ export interface GameExtrasData {
   images?: GameImage[];
   /** v0.4: branches / time travel (never part of its own checkpoints). */
   timeline?: Timeline;
+  /** v0.5: World Info sticky / cooldown state. */
+  loreTimers?: Record<string, LoreTimer>;
 }
 
 export type StyleLength = "default" | "short" | "medium" | "long";
@@ -155,6 +187,8 @@ export interface MemorySettings {
   maxShare: number;
   /** How many recent story events are scanned for lorebook keywords. */
   scanDepth: number;
+  /** v0.5: how many times activated entries may activate others (0 = off). */
+  recursionDepth?: number;
 }
 
 export const DEFAULT_MEMORY_SETTINGS: MemorySettings = {
@@ -168,4 +202,5 @@ export const DEFAULT_MEMORY_SETTINGS: MemorySettings = {
   consolidateEvery: 20,
   maxShare: 0.4,
   scanDepth: 4,
+  recursionDepth: 2,
 };

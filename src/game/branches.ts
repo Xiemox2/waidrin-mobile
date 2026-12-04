@@ -11,7 +11,7 @@ import type { Branch, Checkpoint, GameExtrasData, Timeline } from "./types";
 export const DEFAULT_MAX_CHECKPOINTS = 60;
 
 /** Extras that belong to a point in time (the rest — cards, images, style — are global to the game). */
-const TIMED_EXTRAS = ["memory", "lorebook", "turn", "lastConsolidationTurn", "consolidatedEventIndex", "scenesProcessed", "consolidations"] as const;
+const TIMED_EXTRAS = ["memory", "lorebook", "turn", "lastConsolidationTurn", "consolidatedEventIndex", "scenesProcessed", "consolidations", "loreTimers"] as const;
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 

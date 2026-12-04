@@ -4,6 +4,8 @@
 // branches + images/. Pure (fflate); file access is done by the caller.
 
 import { schemas, type State } from "@waidrin/engine";
+import { emptyVectorStore, type VectorStore } from "../rag/types";
+import { parseVectorStore } from "../rag/vectors";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { SaveData, SaveMeta } from "./saves";
 import type { GameExtrasData, GameImage } from "./types";
@@ -29,7 +31,8 @@ export interface ImportedGame {
   originalId: string;
   data: SaveData;
   images: ArchiveImage[];
-  vectors: unknown[];
+  /** v0.5: the game's vector memory (null if absent, off in the options or from v0.4). */
+  vectorStore: VectorStore | null;
   info: Record<string, unknown>;
 }
 
@@ -40,7 +43,8 @@ export function exportGameZip(opts: {
   data: SaveData;
   images: ArchiveImage[];
   appVersion: string;
-  vectors?: unknown[];
+  /** v0.5: the game's vector memory (vectors.json). */
+  vectorStore?: VectorStore | null;
 }): Uint8Array {
   const { engine, extras } = opts.data;
   const { events, actions, characters, protagonist, apiKey: _key, ...state } = engine;
@@ -68,7 +72,7 @@ export function exportGameZip(opts: {
     "memory.json": json({ memory, ...counters }),
     "summary.json": json({ scenes, recent: memory.recent, immediate: memory.immediate }),
     // Vector memory (RAG) arrives in Phase 4; the file is already part of the format.
-    "vectors.json": json({ format: "none", vectors: opts.vectors ?? [] }),
+    "vectors.json": json(opts.vectorStore ?? emptyVectorStore()),
     "config.json": json({ style: style ?? null }),
     "branches.json": json(timeline ?? null),
     "images/index.json": json(images ?? []),
@@ -159,13 +163,14 @@ export function importGameZip(bytes: Uint8Array, options: ImportOptions = DEFAUL
     }
     extras.images = kept;
   }
-  const vectors = options.vectors ? (readJson<{ vectors?: unknown[] }>(files, "vectors.json", false)?.vectors ?? []) : [];
+  // v0.4 wrote {format: "none"} here; v0.5 writes the vector store (parseVectorStore → null for the old one).
+  const vectorStore = options.vectors ? parseVectorStore(readJson<unknown>(files, "vectors.json", false)) : null;
   return {
     name: String(meta.name ?? "Imported game"),
     originalId: String(meta.id ?? ""),
     data: { version: 1, engine: parsed.data as State, extras },
     images,
-    vectors,
+    vectorStore: vectorStore && vectorStore.chunks.length > 0 ? vectorStore : null,
     info,
   };
 }

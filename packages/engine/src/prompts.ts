@@ -4,6 +4,7 @@
 // - prompts take the state's `language` into account (e.g. Spanish narration)
 // - `generateWorldPrompt` is now a function of the state
 // - main prompts include optional extras (memory/lorebook) from `getEngineHooks().getPromptExtras`
+//   and (v0.5) an optional suffix after the instructions from `getPromptSuffix`
 // - optional hooks for the protagonist descriptor (gender chosen by the model) and a
 //   per-game narration style (`getProtagonistDescriptor`, `getNarrationStyle`)
 
@@ -115,9 +116,12 @@ function makeMainPrompt(prompt: string, state: State): Prompt {
   // Waidrin Mobile: optional background (memory layers + active lorebook entries).
   const extras = (getEngineHooks().getPromptExtras?.(state, normalizedPrompt) ?? "").trim();
   const extrasTokens = extras ? getApproximateTokenCount(extras) : 0;
+  // Waidrin Mobile (v0.5): optional text after the instructions (World Info "end" entries).
+  const suffix = (getEngineHooks().getPromptSuffix?.(state, normalizedPrompt) ?? "").trim();
+  const suffixTokens = suffix ? getApproximateTokenCount(suffix) : 0;
 
   // get the context based on the token budget minus the prompt, preamble (and extras) tokens
-  const contextTokenBudget = state.inputLength - promptTokens - preambleTokens - extrasTokens;
+  const contextTokenBudget = state.inputLength - promptTokens - preambleTokens - extrasTokens - suffixTokens;
   const context = getContext(state, contextTokenBudget);
 
   return makePrompt(`
@@ -129,7 +133,7 @@ ${context}
 
 
 ${normalizedPrompt}
-`, state);
+${suffix ? `\n\n${suffix}\n` : ""}`, state);
 }
 
 export function narratePrompt(state: State, action?: string): Prompt {
