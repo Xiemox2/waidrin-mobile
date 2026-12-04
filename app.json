@@ -2,7 +2,7 @@
   "expo": {
     "name": "Waidrin Mobile",
     "slug": "waidrin-mobile",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.xiemox2.waidrinmobile",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#15110d",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -51,7 +51,23 @@
           "enableOpenCLAndHexagon": true
         }
       ],
-      "./plugins/withReleaseSigning.js"
+      "./plugins/withReleaseSigning.js",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Waidrin Mobile uses the microphone for voice input (speech to text)."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Waidrin Mobile uses the microphone for voice input (speech to text).",
+          "speechRecognitionPermission": "Waidrin Mobile uses speech recognition for voice input.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ]
     ]
   }
 }
