@@ -238,8 +238,8 @@ async function ensureExportDir(): Promise<string> {
   return perm.directoryUri;
 }
 
-/** Exports a save as ZIP into the chosen folder (Download by default). Returns the file name. */
-export async function exportGame(id: string): Promise<string> {
+/** The game ZIP (same format as Export; used by Export and by LAN sync). */
+export async function gameZip(id: string): Promise<{ zip: Uint8Array; meta: SaveMeta }> {
   if (id === useRuntime.getState().currentSaveId) await flush();
   const data = await saves.load(id);
   const meta = (await saves.list()).find((m) => m.id === id);
@@ -251,6 +251,21 @@ export async function exportGame(id: string): Promise<string> {
     appVersion: Constants.expoConfig?.version ?? "?",
     vectorStore: await loadVectorStore(id),
   });
+  return { zip, meta };
+}
+
+/** v0.5: writes any file (lorebook JSON, card JSON/PNG…) into the export folder. Returns its name. */
+export async function exportBytes(fileName: string, mime: string, bytes: Uint8Array): Promise<string> {
+  const dir = await ensureExportDir();
+  const base = fileName.replace(/\.[a-z0-9]+$/i, "");
+  const uri = await FileSystem.StorageAccessFramework.createFileAsync(dir, base, mime);
+  await FileSystem.writeAsStringAsync(uri, bytesToBase64(bytes), { encoding: FileSystem.EncodingType.Base64 });
+  return fileName;
+}
+
+/** Exports a save as ZIP into the chosen folder (Download by default). Returns the file name. */
+export async function exportGame(id: string): Promise<string> {
+  const { zip, meta } = await gameZip(id);
   const dir = await ensureExportDir();
   const name = archiveFileName(meta.name);
   const uri = await FileSystem.StorageAccessFramework.createFileAsync(dir, name.replace(/\.zip$/, ""), "application/zip");
@@ -289,27 +304,45 @@ async function writeImages(saveId: string, images: ArchiveImage[]) {
  * replace it, import under a new name, or first export the existing one to Downloads
  * and then replace it.
  */
+/** Replaces (or creates) the slot `id` with an imported game; reloads it if it is the open one. */
+async function writeIntoSlot(id: string, name: string, game: ImportedGame): Promise<SaveMeta> {
+  const isCurrent = id === useRuntime.getState().currentSaveId;
+  if (isCurrent && timer) {
+    clearTimeout(timer);
+    timer = null;
+  }
+  await saving;
+  await FileSystem.deleteAsync(imagesDir(id), { idempotent: true });
+  await saves.save(id, game.data, name);
+  await writeImages(id, game.images);
+  await deleteVectorStore(id);
+  if (game.vectorStore) await saveVectorStore(id, game.vectorStore);
+  if (isCurrent) {
+    useRuntime.setState({ currentSaveId: null });
+    await loadGame(id);
+  }
+  return (await saves.list()).find((m) => m.id === id) as SaveMeta;
+}
+
+/** v0.5 LAN sync: stores a game received from another device under the same id (or as a copy). */
+export async function storeSyncedGame(id: string, name: string, zip: Uint8Array, asCopy: boolean, copySuffix = ""): Promise<SaveMeta> {
+  if (useRuntime.getState().busy) throw new Error(i18n.t("saves.busy"));
+  const game = importGameZip(zip);
+  if (asCopy) {
+    const meta = await saves.create(uniqueName(await saves.list(), `${name}${copySuffix}`), game.data);
+    await writeImages(meta.id, game.images);
+    if (game.vectorStore) await saveVectorStore(meta.id, game.vectorStore);
+    return meta;
+  }
+  return writeIntoSlot(id, name, game);
+}
+
 export async function storeImportedGame(game: ImportedGame, choice: ConflictChoice | null): Promise<SaveMeta> {
   const list = await saves.list();
   const conflict = choice ? findConflict(list, game) : undefined;
   if (conflict && (choice === "replace" || choice === "exportThenReplace")) {
     if (choice === "exportThenReplace") await exportGame(conflict.id);
-    const isCurrent = conflict.id === useRuntime.getState().currentSaveId;
-    if (isCurrent && timer) {
-      clearTimeout(timer);
-      timer = null;
-    }
-    await saving;
-    await FileSystem.deleteAsync(imagesDir(conflict.id), { idempotent: true });
-    await saves.save(conflict.id, game.data, conflict.name);
-    await writeImages(conflict.id, game.images);
-    await deleteVectorStore(conflict.id);
-    if (game.vectorStore) await saveVectorStore(conflict.id, game.vectorStore);
-    if (isCurrent) {
-      useRuntime.setState({ currentSaveId: null });
-      await loadGame(conflict.id);
-    }
-    return (await saves.list()).find((m) => m.id === conflict.id) as SaveMeta;
+    return writeIntoSlot(conflict.id, conflict.name, game);
   }
   const meta = await saves.create(uniqueName(list, game.name), game.data);
   await writeImages(meta.id, game.images);
