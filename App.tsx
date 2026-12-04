@@ -18,6 +18,10 @@ import { installEngineHooks, runNext } from "./src/game/runner";
 import { type AppStepId, useGameExtras, useRuntime } from "./src/game/store";
 import { setAppLanguage } from "./src/i18n";
 import About from "./src/screens/About";
+import Branches from "./src/screens/Branches";
+import ImageSettings from "./src/screens/ImageSettings";
+import Style from "./src/screens/Style";
+import VoiceSettings from "./src/screens/VoiceSettings";
 import Cards from "./src/screens/Cards";
 import Chat from "./src/screens/Chat";
 import ChatMode from "./src/screens/ChatMode";
@@ -35,10 +39,29 @@ import { colors } from "./src/theme";
 setStateStorage(AsyncStorage);
 installEngineHooks();
 
-type Panel = null | "menu" | "saves" | "chatMode" | "tools" | "memory" | "lorebook" | "cards" | "debug" | "settings" | "about";
+type Panel =
+  | null
+  | "menu"
+  | "saves"
+  | "branches"
+  | "style"
+  | "chatMode"
+  | "tools"
+  | "memory"
+  | "lorebook"
+  | "cards"
+  | "images"
+  | "voice"
+  | "debug"
+  | "settings"
+  | "about";
 
 const PANEL_TITLES: Record<Exclude<Panel, null | "menu">, string> = {
   saves: "saves.title",
+  branches: "menu.branches",
+  style: "menu.style",
+  images: "menu.images",
+  voice: "menu.voice",
   chatMode: "menu.chatMode",
   tools: "menu.tools",
   memory: "memory.title",
@@ -161,11 +184,15 @@ function Main() {
                 {(
                   [
                     ["saves", t("menu.saves")],
+                    ["branches", t("menu.branches")],
+                    ["style", t("menu.style")],
                     ["chatMode", t("menu.chatMode")],
                     ["tools", t("menu.tools")],
                     ["memory", t("menu.memory")],
                     ["lorebook", t("menu.lorebook")],
                     ["cards", t("menu.cards")],
+                    ["images", t("menu.images")],
+                    ["voice", t("menu.voice")],
                     ["debug", t("menu.debug")],
                     ["settings", t("menu.settings")],
                     ["about", t("menu.about")],
@@ -203,6 +230,10 @@ function Main() {
               </View>
             )}
             {panel === "saves" && <Saves onOpened={() => setPanel(null)} />}
+            {panel === "branches" && <Branches onSwitched={() => setPanel(null)} />}
+            {panel === "style" && <Style />}
+            {panel === "images" && <ImageSettings />}
+            {panel === "voice" && <VoiceSettings />}
             {panel === "chatMode" && <ChatMode />}
             {panel === "tools" && <Tools />}
             {panel === "memory" && <Memory />}
