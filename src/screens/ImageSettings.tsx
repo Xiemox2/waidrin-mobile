@@ -7,7 +7,8 @@ import { useTranslation } from "react-i18next";
 import { Alert, Image, Linking, ScrollView, View } from "react-native";
 import { errorMessage } from "../components/confirm";
 import { Button, Card, Field, Heading, Label, Muted, NumberField, Segmented, Toggle, UnusedNote } from "../components/ui";
-import { IMAGE_APPS, imageAppFor } from "../images/apps";
+import { IMAGE_APPS, imageAppFor, imageRunsOnPhone } from "../images/apps";
+import { ImageDiscovery } from "../components/ImageDiscovery";
 import { listLocalDreamModels, listNightmareModels, testImageBackend, useImageQueue } from "../images/service";
 import type { ImageBackendKind, ImageLora, ReloadMode, ImageSettings as Settings } from "../images/types";
 import { saveSecret, useSecrets } from "../settings/secrets";
@@ -70,6 +71,11 @@ export default function ImageSettings() {
         {s.backend === "localdream" && (
           <>
             <Field label={t("images.url")} value={s.localDreamUrl} onChangeText={(localDreamUrl) => set({ localDreamUrl })} keyboardType="url" />
+            <ImageDiscovery
+              backend="localdream"
+              remote={!imageRunsOnPhone(s)}
+              onPick={(url) => set({ localDreamUrl: url, localDreamControlUrl: url.replace(/:8081$/, ":8808") })}
+            />
             <Muted>{t("images.ldHostHelp")}</Muted>
             <Field label={t("images.ldControlUrl")} value={s.localDreamControlUrl} onChangeText={(localDreamControlUrl) => set({ localDreamControlUrl })} keyboardType="url" />
             <Field label={t("images.ldModelId")} value={s.localDreamModelId} onChangeText={(localDreamModelId) => set({ localDreamModelId })} placeholder={t("images.ldModelIdPlaceholder")} />
@@ -78,6 +84,7 @@ export default function ImageSettings() {
         {s.backend === "nightmare" && (
           <>
             <Field label={t("images.url")} value={s.nightmareUrl} onChangeText={(nightmareUrl) => set({ nightmareUrl })} keyboardType="url" />
+            <ImageDiscovery backend="nightmare" remote={!imageRunsOnPhone(s)} onPick={(nightmareUrl) => set({ nightmareUrl })} />
             <Field
               label={t("images.nmToken")}
               value={token ?? savedToken}
