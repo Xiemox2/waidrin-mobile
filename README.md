@@ -5,7 +5,7 @@ Hecho con React Native + Expo. En español y en inglés desde el inicio.
 
 > Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
-Estado: **Fase 0 (v0.1.0)**, versión de prueba temprana.
+Estado: **Fase 2 (v0.2.0)**, versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
 
 [English below](#english)
 
@@ -29,7 +29,7 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 | **En el teléfono**: llama.cpp vía [llama.rn](https://github.com/mybigday/llama.rn) con modelos GGUF (descarga por URL o importación) | ⚠️ Experimental: probado en el emulador con SmolLM2-360M (partida completa); falta probarlo en el Nubia |
 | Clave de API cifrada con `expo-secure-store` (Android Keystore) | ✅ |
 | Español / inglés (español si el teléfono está en español), con idioma de la app e idioma de la historia por separado | ✅ |
-| Partida guardada automáticamente | ✅ (AsyncStorage) |
+| Partida guardada automáticamente | ✅ (desde la Fase 2: varias partidas en *Mis partidas*) |
 | APK compilado sin EAS (`expo prebuild` + Gradle), localmente y con un workflow de GitHub Actions | ✅ (workflow activo en [`.github/workflows/android.yml`](.github/workflows/android.yml)) |
 
 **Arquitectura híbrida:** todos los motores implementan la misma interfaz `Backend` de Waidrin.
@@ -38,12 +38,46 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 
 **llama.cpp actualizable:** la versión de llama.cpp es la que trae el paquete `llama.rn`. Para actualizarla se cambia la versión en `package.json` y GitHub Actions compila un APK nuevo. La versión exacta se ve en *Ajustes → Motor de IA → En el teléfono*.
 
+## Fase 2: memoria, lorebook y cards (v0.2.0)
+
+Todo se guarda **con cada partida**. Se abre desde el menú ☰.
+
+| Función | Dónde | Cómo funciona |
+|---|---|---|
+| **Mis partidas** (completa la Fase 1) | ☰ → Mis partidas | Crear, cargar, renombrar y borrar partidas (borrar pide confirmación). Guardado automático unos segundos después de cada cambio, nunca a mitad de una generación. Cada partida es un archivo JSON en la carpeta privada de la app (`saves/`). La partida de la v0.1 se convierte en «Partida 1». |
+| **Memoria de 3 capas** | ☰ → Memoria | **Macro** (largo plazo, por categorías; 5000 tokens), **Reciente** (resumen continuo; 3000) e **Inmediato** (situación actual; 2000). Las tres se pueden ver y editar. Los presupuestos se cambian en Ajustes. Se inyectan en cada prompt principal del motor. |
+| **Consolidación** | Automática cada N turnos (N = 20 por defecto, en Ajustes) + botón «Consolidar ahora» | El modelo reescribe las 3 capas a partir de los turnos nuevos, puede **crear categorías nuevas** (quedan registradas en Macro, marcadas «creada por el modelo») y genera **entradas de lorebook**. Lo que se sale del presupuesto de Reciente también pasa al lorebook. Si falla, el turno no se pierde y se reintenta en el siguiente. |
+| **Lorebook inteligente** | ☰ → Lorebook | Entradas con título, palabras clave, contenido, **relevancia 0-100**, activa / siempre incluida. Se activan cuando una palabra clave aparece en los últimos eventos o en tu acción (sin importar acentos ni mayúsculas), se ordenan por relevancia + coincidencias y se meten en el prompt hasta llenar su presupuesto (1500 tokens). Las que entraron en el último prompt se marcan en verde. |
+| **Character Cards V2/V3** | ☰ → Personajes, y en la pantalla *Personaje* | Importa cards de Tavern/SillyTavern (V1, V2 `chara_card_v2`, V3 `chara_card_v3`) en **JSON o PNG** (chunk `chara` o `ccv3`). Úsala como **protagonista** (se salta la generación del protagonista) o **añádela a la escena como PNJ** durante la historia. Su descripción y su `character_book` van al lorebook. Como el motor solo conoce hombre/mujer y humano/elfo/enano, eliges esos valores (la app los adivina). |
+| **Máquina de estados de Waidrin** | ☰ → Estado / depuración | Estado actual (`welcome → connection → genre → character → scenario → chat`), paso en curso (narrando, comprobando lugar, resumiendo escena, consolidando…), transiciones recientes, datos de la partida y **el texto exacto inyectado** en el último prompt con su reparto de tokens y las entradas activas. |
+| **LoRAs de texto** | Ajustes → Motor de IA → En el teléfono | Importa o descarga adaptadores LoRA `.gguf` (carpeta `loras/`), actívalos y ponles escala. Se aplican con `applyLoraAdapters` de llama.rn **sin recargar el modelo**. Deben ser de la misma arquitectura que el modelo. |
+| **MoE base** | Ajustes → Motor de IA → En el teléfono | Los modelos Mixture-of-Experts cargan como cualquier GGUF (llama.cpp b10256 soporta qwen3moe, olmoe, granitemoe, qwen2moe, mixtral…). Se exponen `n_cpu_moe` y `use_mmap` de llama.rn, y al cargar se muestra si es MoE (expertos totales / activos, leídos del GGUF). |
+| **Resumen automático de escenas** | Al cambiar de lugar | Waidrin ya resume la escena anterior en cada cambio de lugar; ahora ese resumen también entra en la memoria Reciente y crea una entrada de lorebook del lugar (palabras clave: el lugar y los personajes). Se ven en ☰ → Memoria. |
+
+**Presupuestos y contexto:** memoria + lorebook pueden ocupar como máximo el 40 % del contexto de entrada del modelo (configurable). Si los presupuestos no caben (por ejemplo 5000 + 3000 + 2000 + 1500 con 8192 de contexto en el teléfono), se reducen proporcionalmente; los valores reales se ven en Ajustes y en el panel de depuración. Con API o LAN de 32k se usan completos. El conteo de tokens es aproximado (3 caracteres ≈ 1 token, igual que Waidrin).
+
+**Cómo se conecta al motor:** sin reescribir Waidrin. `packages/engine/src/hooks.ts` añade dos ganchos opcionales: `getPromptExtras` (memoria + lorebook dentro de los prompts principales, descontando sus tokens del presupuesto del contexto) y `getProtagonistOverride` (protagonista desde una card). Son cambios pequeños y comentados en `prompts.ts` y `engine.ts`. Sin ganchos, el motor se comporta como el original.
+
+### MoE en el Nubia Z80 Ultra (16 GB)
+
+El archivo completo del modelo tiene que caber en la RAM libre (Android deja unos 10-11 GB). Solo se calculan los expertos activos, así que un MoE corre a la velocidad de un modelo pequeño.
+
+| Modelo | Tamaño aprox. | Comentario |
+|---|---|---|
+| OLMoE-1B-7B (Q4_K_M) | ~4.2 GB | 1B activos, rápido. Buen primer MoE para probar. |
+| Granite 3.x MoE 3B-A800M (Q4_K_M) | ~2 GB | Muy ligero. |
+| Qwen1.5-MoE-A2.7B (Q4_K_M) | ~8.8 GB | Justo de memoria. |
+| Qwen3-30B-A3B (IQ2_XXS / IQ2_M / IQ3_XXS) | ~8-12 GB | Experimental: la Q4_K_M (~18.6 GB) **no cabe**. Usa contexto 4096-8192. Desactiva el *think* si el modelo lo usa: la app ya filtra `<think>`. |
+
+`n_cpu_moe` solo sirve si descargas capas a GPU/NPU (deja los expertos de las primeras N capas en la CPU). Con CPU sola no cambia nada. Deja `mmap` activado para MoE grandes.
+
 ### Lo que todavía no hace
 
 - El modo "en el teléfono" no se ha probado en un dispositivo real, solo en el emulador. Úsalo como experimento (la NPU Hexagon va detrás de un interruptor). Los modelos muy pequeños tienden a ignorar el idioma español.
 - Solo está el género fantasía, igual que en el Waidrin original.
 - Faltan las imágenes de personajes/lugares y el sistema de plugins de Waidrin.
-- Memoria de 3 capas, lorebook, character cards, imágenes, TTS, exportar partidas y lo demás del roadmap llegan en las fases siguientes.
+- Imágenes, voz, chats de grupo, exportar partidas en ZIP y lo demás del roadmap llegan en las fases siguientes (Fase 3+).
+- Fase 2: la consolidación y las entradas que crea dependen de la calidad del modelo; los modelos de 1-3 B a veces devuelven JSON pobre. Las LoRAs y el MoE grande no se han probado en un teléfono real.
 
 ## Cómo probarla
 
@@ -62,24 +96,26 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 
 ```
 packages/engine/      Motor de Waidrin adaptado (AGPL-3.0, atribución original)
-  src/                schemas, state, engine, prompts, context, backend
+  src/                schemas, state, engine, prompts, context, backend, hooks (Fase 2)
   test/flow.test.ts   prueba de punta a punta con un servidor SSE falso
 src/
-  backends/           http.ts (API/LAN), device/ (llama.rn + registro de runtimes)
-  screens/            Wizard, Chat, BackendSettings, Settings, About
+  backends/           http.ts (API/LAN), device/ (llama.rn + LoRAs/MoE + registro de runtimes)
+  game/               Fase 2: memory, lorebook, cards, consolidation, saves (lógica pura) + runner, controller, store
+  screens/            Wizard, Chat, Saves, Memory, Lorebook, Cards, Debug, BackendSettings, Settings, About
+tests/phase2.test.ts  pruebas unitarias de memoria, lorebook, cards, partidas y ganchos del motor
   i18n/               es.ts, en.ts
   settings/           ajustes (AsyncStorage) y claves (SecureStore)
 plugins/              plugin de Expo para firmar el APK de release
 .github/workflows/android.yml  workflow de GitHub Actions (prebuild + gradle assembleRelease)
 ```
 
-Para agregar las fases siguientes: la memoria y el lorebook se conectan en `prompts.ts`/`context.ts` (como el resumen de escenas actual), los nuevos tipos de evento van en `schemas.ts`, y los runtimes nuevos en `src/backends/device/registry.ts`.
+Para agregar las fases siguientes: lo que deba entrar en los prompts va por los ganchos de `hooks.ts`, los nuevos tipos de evento en `schemas.ts`, y los runtimes nuevos en `src/backends/device/registry.ts`.
 
 ## Compilar
 
 ```bash
 npm ci
-npm run typecheck && npm run test:engine
+npm run typecheck && npm run test:engine && npm run test:unit
 npx expo prebuild --platform android
 cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 ```
@@ -112,6 +148,19 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 - The API key is stored in `expo-secure-store`.
 - ES/EN UI, using Spanish when the device language is Spanish, plus a separate story-language setting.
 - A GitHub Actions workflow that builds a release APK with `expo prebuild` + `gradlew assembleRelease`, without EAS.
+
+**Phase 2 (v0.2.0) adds** (everything is stored per save; open it from the ☰ menu):
+- **My games**: create, load, rename and delete saves (with confirmation), autosave; each save is a JSON file in the app's private `saves/` folder. The v0.1 game becomes "Game 1".
+- **3-layer memory**: Macro (long term, by category, 5000 tokens), Recent (3000) and Immediate (2000), editable on the Memory screen; budgets in Settings.
+- **Consolidation** every N turns (default 20) plus a manual button: the model rewrites the layers, may create new categories (registered in Macro) and writes lorebook entries; Recent overflow is also moved to the lorebook.
+- **Smart, editable lorebook**: keywords + relevance (0-100), enabled / always-on, accent-insensitive keyword activation over the last events and your action, injected within a budget (1500 tokens).
+- **Character Cards V1/V2/V3** (JSON or PNG with `chara`/`ccv3`), used as the protagonist or added to the current scene as an NPC; their `character_book` goes to the lorebook.
+- **Waidrin state machine panel**: current state, running step, recent transitions and the exact text injected into the last prompt.
+- **Text LoRAs** (GGUF) for the on-device backend via llama.rn `applyLoraAdapters`, with a scale and no model reload.
+- **MoE base**: MoE GGUFs load like any model; llama.rn's `n_cpu_moe` and `use_mmap` are exposed, and the expert count is shown after loading. On a 16 GB phone use files ≤ 10-11 GB (OLMoE-1B-7B Q4, Qwen3-30B-A3B only at IQ2/IQ3).
+- **Automatic scene summaries** (Waidrin's, on every location change) now also feed Recent memory and a lorebook entry for the place.
+- Memory + lore take at most 40% of the model's input context (configurable); larger budgets are scaled down proportionally. Token counts are approximate (3 chars ≈ 1 token).
+- The engine is extended only through `packages/engine/src/hooks.ts` (`getPromptExtras`, `getProtagonistOverride`), with small commented patches in `prompts.ts` and `engine.ts`.
 
 **How Waidrin was incorporated:** Waidrin is a Next.js web app, so a GitHub fork of it would not give a usable mobile structure. Its headless engine (`lib/`) was vendored into `packages/engine` with every copyright header kept. The React Native–specific changes are noted at the top of each file: no `openai` SDK, a pluggable streaming fetch, an injectable storage, a story language, step IDs for translation, and a choice of structured-output mode. The whole project stays under AGPL-3.0-or-later.
 
