@@ -96,6 +96,8 @@ async function run(mode: StructuredOutputMode) {
     s.actions = [];
   });
 
+  // An abort() while idle (e.g. a screen unmounting) must not break the next request.
+  backend.abort();
   await next(); // welcome -> connection
   assert.equal(getState().view, "connection");
   await next(); // connection check -> genre

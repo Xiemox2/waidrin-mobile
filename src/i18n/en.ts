@@ -46,6 +46,7 @@ const en = {
     apiKeyHelp: "Stored encrypted on the device (Android Keystore). Never leaves the phone except to the server you set.",
     apiKeyStored: "A key is saved. Type a new one to replace it.",
     model: "Model",
+    optional: "(optional)",
     preset: "Server type",
     presetLlamacpp: "llama.cpp server",
     presetKoboldcpp: "KoboldCpp",
@@ -122,6 +123,7 @@ const en = {
     working: "{{step}}…",
     tokens: "{{count}} tokens",
     stop: "Stop",
+    locationType: { tavern: "Tavern", market: "Market", road: "Road" },
   },
   processing: {
     waiting: "Waiting for response…",

@@ -37,7 +37,8 @@ function languageInstruction(state?: State): string {
 function makePrompt(userPrompt: string, state?: State): Prompt {
   return {
     system: `You are the game master of a text-based fantasy role-playing game.${languageInstruction(state)}`,
-    user: normalize(userPrompt),
+    // Small models often ignore the system prompt, so the language is repeated at the end.
+    user: normalize(userPrompt) + (state && state.language !== "en" ? `\n\n(Write the story text in ${languageNames[state.language]}.)` : ""),
   };
 }
 

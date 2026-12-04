@@ -8,7 +8,7 @@ import { abort, back, hydrateState, isAbortError, next, reset, setStateStorage, 
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, BackHandler, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { activateBackend } from "./src/backends";
 import { ErrorPopup, ProcessingOverlay } from "./src/components/Overlays";
@@ -181,10 +181,13 @@ function Main() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-        <StatusBar style="light" />
-        <Main />
-      </SafeAreaView>
+      {/* Single KeyboardAvoidingView at the root (frame starts at y=0, so its maths are right with edge-to-edge). */}
+      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="padding">
+        <SafeAreaView style={{ flex: 1 }}>
+          <StatusBar style="light" />
+          <Main />
+        </SafeAreaView>
+      </KeyboardAvoidingView>
     </SafeAreaProvider>
   );
 }

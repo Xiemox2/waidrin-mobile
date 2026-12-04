@@ -48,6 +48,7 @@ const es: Translations = {
     apiKeyHelp: "Se guarda cifrada en el teléfono (Android Keystore). Solo se envía al servidor que configures.",
     apiKeyStored: "Hay una clave guardada. Escribe otra para reemplazarla.",
     model: "Modelo",
+    optional: "(opcional)",
     preset: "Tipo de servidor",
     presetLlamacpp: "llama.cpp server",
     presetKoboldcpp: "KoboldCpp",
@@ -123,6 +124,7 @@ const es: Translations = {
     working: "{{step}}…",
     tokens: "{{count}} tokens",
     stop: "Detener",
+    locationType: { tavern: "Taberna", market: "Mercado", road: "Camino" },
   },
   processing: {
     waiting: "Esperando respuesta…",

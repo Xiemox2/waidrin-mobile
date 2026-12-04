@@ -94,7 +94,7 @@ function HttpConfigEditor({ kind }: { kind: SecretId }) {
         onChangeText={setKeyDraft}
         onEndEditing={commitKey}
         secureTextEntry
-        placeholder={storedKey ? "••••••••" : kind === "lan" ? "(opcional / optional)" : "sk-…"}
+        placeholder={storedKey ? "••••••••" : kind === "lan" ? t("backend.optional") : "sk-…"}
         help={storedKey ? t("backend.apiKeyStored") : t("backend.apiKeyHelp")}
       />
       <Field
@@ -102,7 +102,7 @@ function HttpConfigEditor({ kind }: { kind: SecretId }) {
         label={t("backend.model")}
         defaultValue={config.model}
         onEndEditing={(e) => set({ model: e.nativeEvent.text.trim() })}
-        placeholder={kind === "api" ? "e.g. mistralai/mistral-small-3.2-24b-instruct" : "(opcional / optional)"}
+        placeholder={kind === "api" ? "mistralai/mistral-small-3.2-24b-instruct" : t("backend.optional")}
       />
       {models.length > 0 && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>

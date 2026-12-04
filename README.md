@@ -26,11 +26,11 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 | Narración en streaming, token por token | ✅ (API y LAN vía `expo/fetch`, y en el teléfono) |
 | **API (nube)**: cualquier API compatible con OpenAI (URL base, clave, modelo) | ✅ |
 | **Servidor LAN**: llama.cpp server, KoboldCpp u otro compatible con OpenAI | ✅ (HTTP sin TLS permitido para la red local) |
-| **En el teléfono**: llama.cpp vía [llama.rn](https://github.com/mybigday/llama.rn) con modelos GGUF | ⚠️ Experimental: integrado, pero sin probar en el Nubia |
+| **En el teléfono**: llama.cpp vía [llama.rn](https://github.com/mybigday/llama.rn) con modelos GGUF (descarga por URL o importación) | ⚠️ Experimental: probado en el emulador con SmolLM2-360M (partida completa); falta probarlo en el Nubia |
 | Clave de API cifrada con `expo-secure-store` (Android Keystore) | ✅ |
 | Español / inglés (español si el teléfono está en español), con idioma de la app e idioma de la historia por separado | ✅ |
 | Partida guardada automáticamente | ✅ (AsyncStorage) |
-| APK compilado en GitHub Actions, sin EAS | ✅ |
+| APK compilado sin EAS (`expo prebuild` + Gradle), localmente y con un workflow de GitHub Actions | ✅ (el workflow está en `ci/android.yml`; ver [ci/README.md](ci/README.md) para activarlo) |
 
 **Arquitectura híbrida:** todos los motores implementan la misma interfaz `Backend` de Waidrin.
 - **Cliente puro:** API en la nube o servidor en tu red local. La app solo hace peticiones HTTP.
@@ -40,7 +40,7 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 
 ### Lo que todavía no hace
 
-- El modo "en el teléfono" no se ha probado en un dispositivo real. Úsalo como experimento (la NPU Hexagon va detrás de un interruptor).
+- El modo "en el teléfono" no se ha probado en un dispositivo real, solo en el emulador. Úsalo como experimento (la NPU Hexagon va detrás de un interruptor). Los modelos muy pequeños tienden a ignorar el idioma español.
 - Solo está el género fantasía, igual que en el Waidrin original.
 - Faltan las imágenes de personajes/lugares y el sistema de plugins de Waidrin.
 - Memoria de 3 capas, lorebook, character cards, imágenes, TTS, exportar partidas y lo demás del roadmap llegan en las fases siguientes.
@@ -70,7 +70,7 @@ src/
   i18n/               es.ts, en.ts
   settings/           ajustes (AsyncStorage) y claves (SecureStore)
 plugins/              plugin de Expo para firmar el APK de release
-.github/workflows/    android.yml (prebuild + gradle assembleRelease)
+ci/android.yml        workflow de GitHub Actions (prebuild + gradle assembleRelease)
 ```
 
 Para agregar las fases siguientes: la memoria y el lorebook se conectan en `prompts.ts`/`context.ts` (como el resumen de escenas actual), los nuevos tipos de evento van en `schemas.ts`, y los runtimes nuevos en `src/backends/device/registry.ts`.

@@ -88,8 +88,35 @@ export function parseJsonLoose(text: string): unknown {
   return cleaned.replace(/^["']|["']$/g, "");
 }
 
+/** Longest string the schema sent to the model may allow (llama.cpp grammars reject huge repetitions). */
+export const MAX_SCHEMA_STRING_LENGTH = 1000;
+
+/**
+ * Makes a JSON schema friendlier for constrained decoding:
+ * caps `maxLength` (llama.cpp fails with "failed to parse grammar" on very large
+ * repetition counts) and drops the safe-integer bounds Zod adds to `z.int()`.
+ * The response is still validated against the original Zod schema.
+ */
+export function sanitizeJsonSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(sanitizeJsonSchema);
+  if (!node || typeof node !== "object") return node;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+    if (key === "maxLength" && typeof value === "number") {
+      out[key] = Math.min(value, MAX_SCHEMA_STRING_LENGTH);
+    } else if ((key === "minimum" || key === "maximum") && typeof value === "number" && Math.abs(value) >= 2 ** 31) {
+      // Skip Zod's ±Number.MAX_SAFE_INTEGER bounds.
+    } else {
+      out[key] = sanitizeJsonSchema(value);
+    }
+  }
+  return out;
+}
+
 export abstract class BaseBackend implements Backend {
   protected controller = new AbortController();
+  /** Number of requests in flight; abort() is a no-op when idle. */
+  private activeRequests = 0;
 
   /** Sampler params for narration (free text) requests. */
   protected abstract getNarrationParams(): Record<string, unknown>;
@@ -123,7 +150,12 @@ export abstract class BaseBackend implements Backend {
       onToken("", 0);
     }
 
+    // An abort() issued while idle must not poison the next request.
+    if (this.controller.signal.aborted) {
+      this.controller = new AbortController();
+    }
     const signal = this.controller.signal;
+    this.activeRequests++;
 
     try {
       for await (const token of this.stream(request, signal)) {
@@ -148,6 +180,7 @@ export abstract class BaseBackend implements Backend {
       }
       throw error;
     } finally {
+      this.activeRequests--;
       // An AbortController cannot be reused after calling abort().
       if (signal.aborted) {
         this.controller = new AbortController();
@@ -176,7 +209,7 @@ export abstract class BaseBackend implements Backend {
     const rawJsonSchema = z.toJSONSchema(schema) as Record<string, unknown>;
     const wrap = rawJsonSchema.type !== "object";
     const requestSchema: z.ZodType = wrap ? z.object({ value: schema }) : schema;
-    const jsonSchema = z.toJSONSchema(requestSchema) as Record<string, unknown>;
+    const jsonSchema = sanitizeJsonSchema(z.toJSONSchema(requestSchema)) as Record<string, unknown>;
     delete jsonSchema.$schema;
 
     const mode = this.getStructuredMode();
@@ -213,7 +246,9 @@ export abstract class BaseBackend implements Backend {
   }
 
   abort(): void {
-    this.controller.abort();
+    if (this.activeRequests > 0) {
+      this.controller.abort();
+    }
   }
 
   isAbortError(error: unknown): boolean {

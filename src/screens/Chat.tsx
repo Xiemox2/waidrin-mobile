@@ -4,7 +4,7 @@
 import { abort, type Event, isAbortError, next, type StepId, type StoredState, useStateStore } from "@waidrin/engine";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { ErrorPopup } from "../components/Overlays";
 import { RichText } from "../components/RichText";
 import { Button, Card, Muted, styles } from "../components/ui";
@@ -48,7 +48,7 @@ function EventView({ event, state }: { event: Event; state: StoredState }) {
           ) : null}
           <Card style={{ borderColor: colors.gold }}>
             <Text style={[styles.heading, { fontSize: 20, marginBottom: 4 }]}>{t("chat.entering", { name: l.name })}</Text>
-            <Muted>{l.type}</Muted>
+            <Muted>{t(`chat.locationType.${l.type}`)}</Muted>
             <Text style={[styles.text, { marginTop: 6, fontSize: 15 }]}>{l.description}</Text>
           </Card>
         </View>
@@ -104,7 +104,7 @@ export default function Chat() {
   }, [events]);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+    <View style={{ flex: 1 }}>
       <FlatList
         ref={listRef}
         data={events}
@@ -177,6 +177,6 @@ export default function Chat() {
           onCancel={() => setError("")}
         />
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 }

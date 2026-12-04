@@ -103,13 +103,9 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
     if (ctx) await ctx.release();
   }
 
-  abort(): void {
-    super.abort();
-    this.context?.stopCompletion?.().catch?.(() => undefined);
-  }
-
   protected async *stream(request: GenerationRequest, signal: AbortSignal): AsyncGenerator<string> {
     await this.ensureLoaded();
+    if (signal.aborted) throw new BackendAbortError();
     const ctx = this.context;
     const config = this.getConfig();
 
@@ -169,6 +165,8 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
       if (failure) throw failure;
     } finally {
       signal.removeEventListener("abort", onAbort);
+      // If the consumer stopped early, make sure the native completion stops too.
+      if (!finished) ctx.stopCompletion().catch(() => undefined);
     }
   }
 }
