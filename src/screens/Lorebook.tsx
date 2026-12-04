@@ -15,8 +15,10 @@ import { archiveFileName } from "../game/archive";
 import { exportBytes } from "../game/controller";
 import { clampRelevance, newEntry, parseKeywordList, upsertEntry } from "../game/lorebook";
 import { getExtras, updateExtras, useGameExtras, useRuntime } from "../game/store";
-import { approxTokens, normalizeForMatch } from "../game/text";
-import type { LoreEntry, LorePosition, SelectiveLogic } from "../game/types";
+import { approxTokens } from "../game/text";
+import { type BulkAction, bulkEdit, duplicateEntry, filterLore, type LoreFilter, mergeEntries, previewActivation } from "../game/loreTools";
+import { useSettings } from "../settings/store";
+import type { LoreEntry, LorePosition, LoreSource, SelectiveLogic } from "../game/types";
 import { parseWorldInfo, toSillyTavernWorldInfo } from "../game/worldInfo";
 import i18n from "../i18n";
 import { colors, spacing } from "../theme";
@@ -79,6 +81,11 @@ function EntryEditor({ entry }: { entry: LoreEntry }) {
       <Toggle label={t("wi.advanced")} value={advanced} onChange={setAdvanced} />
       {advanced ? <AdvancedFields entry={entry} set={set} /> : null}
       <Button
+        title={t("lore.duplicate")}
+        variant="secondary"
+        onPress={() => updateExtras((e) => ({ ...e, lorebook: duplicateEntry(e.lorebook, entry.id, t("lore.copySuffix")).entries }))}
+      />
+      <Button
         title={t("lore.delete")}
         variant="ghost"
         onPress={() =>
@@ -118,18 +125,53 @@ async function exportWorldInfo() {
   }
 }
 
+function Preview({ lorebook }: { lorebook: LoreEntry[] }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState("");
+  const depth = useSettings((s) => s.memory.recursionDepth ?? 2);
+  const result = text.trim() ? previewActivation(lorebook, text, depth) : [];
+  return (
+    <Card>
+      <Label>{t("lore.preview")}</Label>
+      <Muted>{t("lore.previewHint")}</Muted>
+      <TextInput value={text} onChangeText={setText} multiline placeholder={t("lore.previewPlaceholder")} placeholderTextColor={colors.muted} style={[styles.input, { minHeight: 70 }]} />
+      {text.trim() && result.length === 0 ? <Muted>{t("lore.previewNone")}</Muted> : null}
+      {result.map((a) => (
+        <Text key={a.entry.id} style={[styles.text, { fontSize: 14 }]}>
+          ● {a.entry.title} <Text style={{ color: colors.muted }}>({t(a.depth === -1 ? "lore.byConstant" : a.depth === 0 ? "lore.byText" : "lore.byRecursion", { depth: a.depth })})</Text>
+        </Text>
+      ))}
+    </Card>
+  );
+}
+
 export default function Lorebook() {
   const { t } = useTranslation();
   const lorebook = useGameExtras((s) => s.lorebook);
   const injection = useRuntime((s) => s.lastInjection);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<LoreFilter>("all");
+  const [source, setSource] = useState<LoreSource | "any">("any");
   const [open, setOpen] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [showPreview, setShowPreview] = useState(false);
   const active = new Set(injection?.entries.map((e) => e.id) ?? []);
 
-  const q = normalizeForMatch(query.trim());
-  const shown = [...lorebook]
-    .filter((e) => !q || normalizeForMatch(`${e.title} ${e.keywords.join(" ")} ${e.content}`).includes(q))
-    .sort((a, b) => Number(active.has(b.id)) - Number(active.has(a.id)) || b.updatedAt - a.updatedAt);
+  const shown = filterLore(lorebook, { text: query, filter, source }, active).sort(
+    (a, b) => Number(active.has(b.id)) - Number(active.has(a.id)) || b.updatedAt - a.updatedAt,
+  );
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const bulk = (action: BulkAction) => {
+    updateExtras((e) => ({ ...e, lorebook: bulkEdit(e.lorebook, selected, action) }));
+    if (action.kind === "delete") setSelected(new Set());
+  };
 
   return (
     <ScrollView contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(12) }} keyboardShouldPersistTaps="handled">
@@ -153,16 +195,69 @@ export default function Lorebook() {
           }}
         />
       </View>
+      <Segmented<LoreFilter>
+        value={filter}
+        onChange={setFilter}
+        options={(["all", "enabled", "disabled", "constant", "active", "advanced"] as const).map((v) => ({ value: v, label: t(`lore.filter_${v}`) }))}
+      />
+      <Segmented<LoreSource | "any">
+        value={source}
+        onChange={setSource}
+        options={(["any", "user", "consolidation", "scene", "card", "memory"] as const).map((v) => ({ value: v, label: v === "any" ? t("lore.anySource") : t(`lore.source_${v}`) }))}
+      />
       <View style={{ flexDirection: "row", gap: 8 }}>
         <Button title={t("wi.import")} variant="secondary" style={{ flex: 1 }} onPress={importWorldInfo} />
         <Button title={t("wi.export")} variant="secondary" style={{ flex: 1 }} disabled={lorebook.length === 0} onPress={exportWorldInfo} />
       </View>
-      <Muted>{t("lore.count", { count: lorebook.length })}</Muted>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Button
+          title={selecting ? t("lore.selectDone") : t("lore.select")}
+          variant="ghost"
+          style={{ flex: 1 }}
+          onPress={() => {
+            setSelecting(!selecting);
+            setSelected(new Set());
+          }}
+        />
+        <Button title={t("lore.preview")} variant="ghost" style={{ flex: 1 }} onPress={() => setShowPreview(!showPreview)} />
+      </View>
+      {showPreview ? <Preview lorebook={lorebook} /> : null}
+      {selecting ? (
+        <Card>
+          <Muted>{t("lore.selected", { count: selected.size })}</Muted>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            <Button title={t("lore.selectAll")} variant="ghost" onPress={() => setSelected(new Set(shown.map((e) => e.id)))} />
+            <Button title={t("lore.bulkEnable")} variant="secondary" disabled={selected.size === 0} onPress={() => bulk({ kind: "enable" })} />
+            <Button title={t("lore.bulkDisable")} variant="secondary" disabled={selected.size === 0} onPress={() => bulk({ kind: "disable" })} />
+            <Button title={t("lore.bulkConstant")} variant="secondary" disabled={selected.size === 0} onPress={() => bulk({ kind: "constant", value: true })} />
+            <Button title={t("lore.bulkNotConstant")} variant="secondary" disabled={selected.size === 0} onPress={() => bulk({ kind: "constant", value: false })} />
+            <Button
+              title={t("lore.merge")}
+              variant="secondary"
+              disabled={selected.size < 2}
+              onPress={() =>
+                confirmDestructive(t("lore.merge"), t("lore.mergeConfirm", { count: selected.size }), () => {
+                  updateExtras((e) => ({ ...e, lorebook: mergeEntries(e.lorebook, selected).entries }));
+                  setSelected(new Set());
+                })
+              }
+            />
+            <Button
+              title={t("lore.bulkDelete")}
+              variant="ghost"
+              disabled={selected.size === 0}
+              onPress={() => confirmDestructive(t("lore.bulkDelete"), t("lore.bulkDeleteConfirm", { count: selected.size }), () => bulk({ kind: "delete" }))}
+            />
+          </View>
+        </Card>
+      ) : null}
+      <Muted>{t("lore.countShown", { count: lorebook.length, shown: shown.length })}</Muted>
       {lorebook.length === 0 && <Muted>{t("lore.empty")}</Muted>}
       {shown.map((e) => (
-        <Card key={e.id} style={active.has(e.id) ? { borderColor: colors.lime } : !e.enabled ? { opacity: 0.6 } : undefined}>
-          <Pressable onPress={() => setOpen(open === e.id ? null : e.id)}>
+        <Card key={e.id} style={selected.has(e.id) ? { borderColor: colors.gold, borderWidth: 2 } : active.has(e.id) ? { borderColor: colors.lime } : !e.enabled ? { opacity: 0.6 } : undefined}>
+          <Pressable onPress={() => (selecting ? toggle(e.id) : setOpen(open === e.id ? null : e.id))}>
             <Text style={[styles.text, { fontWeight: "700", color: colors.gold }]}>
+              {selecting ? (selected.has(e.id) ? "☑ " : "☐ ") : ""}
               {e.constant ? "📌 " : ""}
               {e.title}
             </Text>
@@ -177,7 +272,7 @@ export default function Lorebook() {
               </Text>
             )}
           </Pressable>
-          {open === e.id && <EntryEditor entry={e} />}
+          {open === e.id && !selecting && <EntryEditor entry={e} />}
         </Card>
       ))}
     </ScrollView>
