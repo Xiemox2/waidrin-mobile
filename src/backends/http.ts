@@ -4,7 +4,8 @@
 import { type FetchLike, OpenAICompatibleBackend, type OpenAICompatibleSettings } from "@waidrin/engine";
 import { fetch as expoFetch } from "expo/fetch";
 import { getSecret, type SecretId } from "../settings/secrets";
-import { getSettings, type HttpBackendConfig } from "../settings/store";
+import { httpSamplerParams } from "../settings/samplers";
+import { getSettings, type HttpBackendConfig, NEUTRAL_SAMPLERS } from "../settings/store";
 
 // expo/fetch supports streaming response bodies (needed for token-by-token narration).
 const streamingFetch = expoFetch as unknown as FetchLike;
@@ -17,6 +18,9 @@ function toEngineSettings(config: HttpBackendConfig, apiKey: string): OpenAIComp
     narrationParams.min_p = 0.03;
     narrationParams.dry_multiplier = 0.8;
   }
+  // v0.4 detailed samplers (only non-neutral values are sent).
+  Object.assign(narrationParams, httpSamplerParams(config.samplers ?? NEUTRAL_SAMPLERS));
+  if ((config.samplers?.seed ?? -1) >= 0) generationParams.seed = config.samplers.seed;
   return {
     baseUrl: config.baseUrl.trim(),
     apiKey,

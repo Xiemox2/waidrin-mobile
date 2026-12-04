@@ -12,7 +12,8 @@
 //   `use_mmap` are exposed, and the expert count is read from the GGUF metadata.
 
 import { BackendAbortError, BaseBackend, type GenerationRequest, type StructuredOutputMode } from "@waidrin/engine";
-import type { DeviceBackendConfig } from "../../settings/store";
+import { llamaRnSamplerParams } from "../../settings/samplers";
+import { type DeviceBackendConfig, NEUTRAL_SAMPLERS } from "../../settings/store";
 import type { DeviceModelInfo, OnDeviceBackend, OnDeviceRuntime, RuntimeInfo } from "./types";
 
 // biome-ignore lint/suspicious/noExplicitAny: lazily loaded native module
@@ -48,7 +49,7 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
 
   protected getNarrationParams() {
     const c = this.getConfig();
-    return { temperature: c.temperature, min_p: 0.03, dry_multiplier: 0.8 };
+    return { temperature: c.temperature, dry_multiplier: 0.8, ...llamaRnSamplerParams(c.samplers ?? { ...NEUTRAL_SAMPLERS, minP: 0.03 }) };
   }
 
   protected getGenerationParams() {
@@ -157,7 +158,7 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
       messages: request.messages,
       n_predict: config.maxTokens,
       temperature: config.temperature,
-      min_p: 0.03,
+      ...llamaRnSamplerParams(config.samplers ?? { ...NEUTRAL_SAMPLERS, minP: 0.03 }),
       jinja: true,
     };
     if (request.tools && request.tools.length > 0) {

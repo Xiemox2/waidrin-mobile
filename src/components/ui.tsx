@@ -12,6 +12,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import i18n from "../i18n";
 import { colors, spacing } from "../theme";
 
 export function Button({
@@ -71,10 +72,22 @@ export function Muted({ children }: { children: ReactNode }) {
   return <Text style={styles.muted}>{children}</Text>;
 }
 
-export function Field({ label, help, ...props }: TextInputProps & { label: string; help?: string }) {
+/** Red dot + reason: the setting is not used by the current backend / model (v0.4). */
+export function UnusedNote({ reason }: { reason?: string }) {
+  if (!reason) return null;
+  // Reasons from settings/samplers.ts are i18n keys; anything else is shown as is.
+  const text = reason.startsWith("unused.") ? i18n.t(reason) : reason;
+  return <Text style={{ color: colors.red, fontSize: 12, marginTop: -2, marginBottom: 4 }}>● {text}</Text>;
+}
+
+export function Field({ label, help, unused, ...props }: TextInputProps & { label: string; help?: string; unused?: string }) {
   return (
     <View style={{ marginBottom: spacing(3) }}>
-      <Label>{label}</Label>
+      <Label>
+        {unused ? <Text style={{ color: colors.red }}>● </Text> : null}
+        {label}
+      </Label>
+      <UnusedNote reason={unused} />
       <TextInput
         placeholderTextColor={colors.muted}
         autoCapitalize="none"
@@ -92,15 +105,18 @@ export function NumberField({
   value,
   onChange,
   float,
+  unused,
 }: {
   label: string;
   value: number;
   onChange: (n: number) => void;
   float?: boolean;
+  unused?: string;
 }) {
   return (
     <Field
       label={label}
+      unused={unused}
       keyboardType="numeric"
       defaultValue={String(value)}
       onEndEditing={(e) => {
@@ -111,11 +127,17 @@ export function NumberField({
   );
 }
 
-export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ label, value, onChange, unused }: { label: string; value: boolean; onChange: (v: boolean) => void; unused?: string }) {
   return (
-    <View style={styles.toggleRow}>
-      <Text style={[styles.text, { flex: 1 }]}>{label}</Text>
-      <Switch value={value} onValueChange={onChange} thumbColor={value ? colors.gold : colors.muted} />
+    <View>
+      <View style={styles.toggleRow}>
+        <Text style={[styles.text, { flex: 1 }]}>
+          {unused ? <Text style={{ color: colors.red }}>● </Text> : null}
+          {label}
+        </Text>
+        <Switch value={value} onValueChange={onChange} thumbColor={value ? colors.gold : colors.muted} />
+      </View>
+      <UnusedNote reason={unused} />
     </View>
   );
 }

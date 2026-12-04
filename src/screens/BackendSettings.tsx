@@ -8,6 +8,7 @@ import { deleteModel, downloadModel, formatSize, importModel, listModels, type M
 import { createHttpBackendFor } from "../backends/http";
 import { confirmDestructive } from "../components/confirm";
 import { Button, Card, Field, Label, Muted, NumberField, Segmented, Toggle, styles } from "../components/ui";
+import { backendUnused, type Unused } from "../settings/samplers";
 import { saveSecret, type SecretId, useSecrets } from "../settings/secrets";
 import {
   type BackendKind,
@@ -15,6 +16,8 @@ import {
   LAN_PRESET_DEFAULTS,
   type LanPreset,
   type LoraConfig,
+  NEUTRAL_SAMPLERS,
+  type SamplerSettings,
   useSettings,
 } from "../settings/store";
 import { colors } from "../theme";
@@ -22,6 +25,27 @@ import { colors } from "../theme";
 function errorText(error: unknown, fallback: string): string {
   const m = error instanceof Error ? error.message : String(error);
   return m || fallback;
+}
+
+/** v0.4 detailed samplers; a red dot marks the ones the current backend ignores. */
+function SamplerEditor({ value, onChange, unused }: { value: SamplerSettings; onChange: (s: SamplerSettings) => void; unused: Unused }) {
+  const { t } = useTranslation();
+  const v = { ...NEUTRAL_SAMPLERS, ...value };
+  const set = (patch: Partial<SamplerSettings>) => onChange({ ...v, ...patch });
+  return (
+    <View>
+      <Label>{t("settingsDetail.samplers")}</Label>
+      <Muted>{t("settingsDetail.samplersHelp")}</Muted>
+      <NumberField label="top_p (1 = off)" float value={v.topP} onChange={(topP) => set({ topP: Math.max(0, Math.min(1, topP)) })} unused={unused.topP} />
+      <NumberField label="top_k (0 = off)" value={v.topK} onChange={(topK) => set({ topK: Math.max(0, Math.round(topK)) })} unused={unused.topK} />
+      <NumberField label="min_p (0 = off)" float value={v.minP} onChange={(minP) => set({ minP: Math.max(0, Math.min(1, minP)) })} unused={unused.minP} />
+      <NumberField label="repeat_penalty (1 = off)" float value={v.repeatPenalty} onChange={(repeatPenalty) => set({ repeatPenalty })} unused={unused.repeatPenalty} />
+      <NumberField label="presence_penalty (0 = off)" float value={v.presencePenalty} onChange={(presencePenalty) => set({ presencePenalty })} unused={unused.presencePenalty} />
+      <NumberField label="frequency_penalty (0 = off)" float value={v.frequencyPenalty} onChange={(frequencyPenalty) => set({ frequencyPenalty })} unused={unused.frequencyPenalty} />
+      <NumberField label={t("settingsDetail.seed")} value={v.seed} onChange={(seed) => set({ seed: Math.round(seed) })} unused={unused.seed} />
+      <Muted>{t("settingsDetail.legend")}</Muted>
+    </View>
+  );
 }
 
 function HttpConfigEditor({ kind }: { kind: SecretId }) {
@@ -161,7 +185,9 @@ function HttpConfigEditor({ kind }: { kind: SecretId }) {
             label={t("backend.samplerExtras")}
             value={config.samplerExtras}
             onChange={(samplerExtras) => set({ samplerExtras })}
+            unused={backendUnused(kind, config).samplerExtras}
           />
+          <SamplerEditor value={config.samplers} onChange={(samplers) => set({ samplers })} unused={backendUnused(kind, config)} />
         </View>
       )}
     </View>
@@ -274,6 +300,7 @@ function LoraEditor() {
 function DeviceConfigEditor() {
   const { t } = useTranslation();
   const device = useSettings((s) => s.device);
+  const deviceUnused = backendUnused("device", device, getDeviceBackend().modelInfo());
   const update = useSettings((s) => s.update);
   const [models, setModels] = useState<ModelFile[]>([]);
   const [url, setUrl] = useState("");
@@ -434,6 +461,7 @@ function DeviceConfigEditor() {
         onChange={(temperature) => set({ temperature })}
       />
       <Toggle label={t("backend.deviceUseHtp")} value={device.useHtp} onChange={(useHtp) => set({ useHtp })} />
+      <SamplerEditor value={device.samplers} onChange={(samplers) => set({ samplers })} unused={deviceUnused} />
 
       <Label>{t("moe.title")}</Label>
       <Muted>{t("moe.help")}</Muted>
@@ -442,6 +470,7 @@ function DeviceConfigEditor() {
         label={t("moe.nCpuMoe")}
         value={device.nCpuMoe}
         onChange={(nCpuMoe) => set({ nCpuMoe: Math.max(0, Math.min(200, Math.round(nCpuMoe))) })}
+        unused={deviceUnused.nCpuMoe}
       />
       <Toggle label={t("moe.useMmap")} value={device.useMmap} onChange={(useMmap) => set({ useMmap })} />
 

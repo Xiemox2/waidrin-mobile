@@ -7,6 +7,8 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_MEMORY_SETTINGS, type MemorySettings } from "../game/types";
 import type { LanguagePreference } from "../i18n";
+import { DEFAULT_IMAGE_SETTINGS, type ImageSettings } from "../images/types";
+import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from "../voice/types";
 
 export type BackendKind = "api" | "lan" | "device";
 export type LanPreset = "llamacpp" | "koboldcpp" | "openai";
@@ -21,7 +23,36 @@ export interface HttpBackendConfig {
   temperature: number;
   /** Send llama.cpp-specific samplers (min_p, dry_multiplier) like upstream Waidrin. */
   samplerExtras: boolean;
+  /** v0.4 detailed samplers (neutral value = not sent). */
+  samplers: SamplerSettings;
 }
+
+export interface SamplerSettings {
+  /** 1 = off. */
+  topP: number;
+  /** 0 = off. */
+  topK: number;
+  /** 0 = off (or 0.03 from samplerExtras). */
+  minP: number;
+  /** 1 = off. */
+  repeatPenalty: number;
+  /** 0 = off. */
+  presencePenalty: number;
+  /** 0 = off. */
+  frequencyPenalty: number;
+  /** -1 = random. */
+  seed: number;
+}
+
+export const NEUTRAL_SAMPLERS: SamplerSettings = {
+  topP: 1,
+  topK: 0,
+  minP: 0,
+  repeatPenalty: 1,
+  presencePenalty: 0,
+  frequencyPenalty: 0,
+  seed: -1,
+};
 
 export interface LanBackendConfig extends HttpBackendConfig {
   preset: LanPreset;
@@ -44,6 +75,7 @@ export interface DeviceBackendConfig {
   nCpuMoe: number;
   /** Memory-map the model file (lets big/MoE models load without copying them into RAM). */
   useMmap: boolean;
+  samplers: SamplerSettings;
 }
 
 export interface LoraConfig {
@@ -63,6 +95,14 @@ export interface SettingsState {
   device: DeviceBackendConfig;
   /** Phase 2: memory layers, lorebook and consolidation. */
   memory: MemorySettings;
+  /** Phase 3: image generation. */
+  images: ImageSettings;
+  /** Phase 3: text to speech / speech to text. */
+  voice: VoiceSettings;
+  /** SAF folder (e.g. Download) chosen for exported games. */
+  exportDirUri: string;
+  /** Branching: checkpoints kept per branch. */
+  maxCheckpoints: number;
   update: (fn: (s: SettingsState) => Partial<SettingsState>) => void;
 }
 
@@ -85,6 +125,7 @@ export const defaultSettings: Omit<SettingsState, "update"> = {
     contextLength: 32768,
     temperature: 0.6,
     samplerExtras: false,
+    samplers: NEUTRAL_SAMPLERS,
   },
   lan: {
     preset: "llamacpp",
@@ -96,6 +137,7 @@ export const defaultSettings: Omit<SettingsState, "update"> = {
     contextLength: 16384,
     temperature: 0.6,
     samplerExtras: true,
+    samplers: NEUTRAL_SAMPLERS,
   },
   device: {
     runtime: "llama.rn",
@@ -109,8 +151,13 @@ export const defaultSettings: Omit<SettingsState, "update"> = {
     loras: [],
     nCpuMoe: 0,
     useMmap: true,
+    samplers: { ...NEUTRAL_SAMPLERS, minP: 0.03 },
   },
   memory: DEFAULT_MEMORY_SETTINGS,
+  images: DEFAULT_IMAGE_SETTINGS,
+  voice: DEFAULT_VOICE_SETTINGS,
+  exportDirUri: "",
+  maxCheckpoints: 60,
 };
 
 export const useSettings = create<SettingsState>()(
@@ -129,10 +176,12 @@ export const useSettings = create<SettingsState>()(
         return {
           ...current,
           ...p,
-          api: { ...current.api, ...(p.api ?? {}) },
-          lan: { ...current.lan, ...(p.lan ?? {}) },
-          device: { ...current.device, ...(p.device ?? {}) },
+          api: { ...current.api, ...(p.api ?? {}), samplers: { ...current.api.samplers, ...(p.api?.samplers ?? {}) } },
+          lan: { ...current.lan, ...(p.lan ?? {}), samplers: { ...current.lan.samplers, ...(p.lan?.samplers ?? {}) } },
+          device: { ...current.device, ...(p.device ?? {}), samplers: { ...current.device.samplers, ...(p.device?.samplers ?? {}) } },
           memory: { ...current.memory, ...(p.memory ?? {}) },
+          images: { ...current.images, ...(p.images ?? {}) },
+          voice: { ...current.voice, ...(p.voice ?? {}) },
         };
       },
     },
