@@ -20,11 +20,13 @@ import { setAppLanguage } from "./src/i18n";
 import About from "./src/screens/About";
 import Cards from "./src/screens/Cards";
 import Chat from "./src/screens/Chat";
+import ChatMode from "./src/screens/ChatMode";
 import Debug from "./src/screens/Debug";
 import Lorebook from "./src/screens/Lorebook";
 import Memory from "./src/screens/Memory";
 import Saves from "./src/screens/Saves";
 import Settings from "./src/screens/Settings";
+import Tools from "./src/screens/Tools";
 import { CharacterSelect, Connection, Genre, ScenarioSetup, Welcome } from "./src/screens/Wizard";
 import { loadSecrets } from "./src/settings/secrets";
 import { useSettings } from "./src/settings/store";
@@ -33,10 +35,12 @@ import { colors } from "./src/theme";
 setStateStorage(AsyncStorage);
 installEngineHooks();
 
-type Panel = null | "menu" | "saves" | "memory" | "lorebook" | "cards" | "debug" | "settings" | "about";
+type Panel = null | "menu" | "saves" | "chatMode" | "tools" | "memory" | "lorebook" | "cards" | "debug" | "settings" | "about";
 
 const PANEL_TITLES: Record<Exclude<Panel, null | "menu">, string> = {
   saves: "saves.title",
+  chatMode: "menu.chatMode",
+  tools: "menu.tools",
   memory: "memory.title",
   lorebook: "lore.title",
   cards: "menu.cards",
@@ -157,6 +161,8 @@ function Main() {
                 {(
                   [
                     ["saves", t("menu.saves")],
+                    ["chatMode", t("menu.chatMode")],
+                    ["tools", t("menu.tools")],
                     ["memory", t("menu.memory")],
                     ["lorebook", t("menu.lorebook")],
                     ["cards", t("menu.cards")],
@@ -197,6 +203,8 @@ function Main() {
               </View>
             )}
             {panel === "saves" && <Saves onOpened={() => setPanel(null)} />}
+            {panel === "chatMode" && <ChatMode />}
+            {panel === "tools" && <Tools />}
             {panel === "memory" && <Memory />}
             {panel === "lorebook" && <Lorebook />}
             {panel === "cards" && <Cards />}

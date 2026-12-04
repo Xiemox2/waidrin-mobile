@@ -1,0 +1,413 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// "Chat / Agent" mode, separate from the Waidrin game: free chat with a Character Card
+// (or none) on the same backends, with optional tool calling. Chats are saved like games.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { RichText } from "../components/RichText";
+import { confirmDestructive, errorMessage } from "../components/confirm";
+import { Button, Card, Field, Heading, Label, Muted, styles, Toggle } from "../components/ui";
+import { type ConfirmTool, chats, sendChat } from "../chat/controller";
+import { cardGreeting, dropDanglingToolCalls } from "../chat/prompt";
+import { useTools } from "../chat/toolStore";
+import type { ChatMessage, ChatMeta, ChatSession } from "../chat/types";
+import { pickCharacterCard } from "../game/cardImport";
+import { useGameExtras, useRuntime } from "../game/store";
+import type { CharacterCard } from "../game/types";
+import i18n from "../i18n";
+import { useSettings } from "../settings/store";
+import { colors, spacing } from "../theme";
+
+const BACKEND_LABEL = { api: "backend.kindApi", lan: "backend.kindLan", device: "backend.kindDevice" } as const;
+
+const msgId = () => `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+/** Asks the user before a network tool runs. */
+const confirmTool: ConfirmTool = (tool, call) =>
+  new Promise((resolve) => {
+    let args = call.arguments;
+    try {
+      args = JSON.stringify(JSON.parse(call.arguments), null, 1);
+    } catch {
+      // show raw
+    }
+    Alert.alert(
+      i18n.t("chatMode.confirmTitle"),
+      i18n.t("chatMode.confirmBody", { name: tool.title || tool.name, args: args.slice(0, 600) }),
+      [
+        { text: i18n.t("chatMode.deny"), style: "cancel", onPress: () => resolve(false) },
+        { text: i18n.t("chatMode.run"), onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+
+// --- list / new chat ------------------------------------------------------------------
+
+function NewChat({ onCreated }: { onCreated: (s: ChatSession) => void }) {
+  const { t } = useTranslation();
+  const gameCards = useGameExtras((s) => s.cards);
+  const [card, setCard] = useState<CharacterCard | null>(null);
+  const [name, setName] = useState("");
+  const [userName, setUserName] = useState("");
+  const [agent, setAgent] = useState(false);
+  const [working, setWorking] = useState(false);
+
+  const create = async () => {
+    setWorking(true);
+    try {
+      const user = userName.trim() || t("chatMode.defaultUser");
+      const session = chats.newSession({
+        name: name.trim() || card?.name || t("chatMode.defaultName", { date: new Date().toLocaleDateString(i18n.language) }),
+        card,
+        userName: user,
+        systemExtra: "",
+        agent,
+      });
+      const greeting = cardGreeting(card, user);
+      if (greeting) session.messages.push({ id: msgId(), role: "assistant", content: greeting, at: Date.now() });
+      onCreated(await chats.save(session));
+      setName("");
+      setCard(null);
+    } catch (e) {
+      Alert.alert(t("common.error"), errorMessage(e));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const chip = (label: string, selected: boolean, onPress: () => void, key: string) => (
+    <Pressable
+      key={key}
+      onPress={onPress}
+      style={{
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+        borderRadius: 14,
+        marginRight: 6,
+        marginBottom: 6,
+        backgroundColor: selected ? colors.gold : colors.panelAlt,
+      }}
+    >
+      <Text style={{ color: selected ? "#1b140c" : colors.text }}>{label}</Text>
+    </Pressable>
+  );
+
+  return (
+    <Card>
+      <Label>{t("chatMode.withCard")}</Label>
+      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+        {chip(t("chatMode.noCard"), card === null, () => setCard(null), "none")}
+        {gameCards.map((c) => chip(c.name, card?.id === c.id, () => setCard(c), c.id))}
+        {card && !gameCards.some((c) => c.id === card.id) ? chip(card.name, true, () => undefined, "picked") : null}
+      </View>
+      <Button
+        title={t("chatMode.importCard")}
+        variant="ghost"
+        onPress={async () => {
+          try {
+            const picked = await pickCharacterCard();
+            if (picked) setCard(picked);
+          } catch (e) {
+            Alert.alert(t("common.error"), errorMessage(e));
+          }
+        }}
+      />
+      <Field label={t("chatMode.name")} value={name} onChangeText={setName} autoCapitalize="sentences" placeholder={card?.name ?? ""} />
+      <Field label={t("chatMode.userName")} value={userName} onChangeText={setUserName} autoCapitalize="words" />
+      <Toggle label={t("chatMode.agent")} value={agent} onChange={setAgent} />
+      <Button title={t("chatMode.newChat")} loading={working} onPress={create} />
+    </Card>
+  );
+}
+
+function ChatList({ onOpen }: { onOpen: (s: ChatSession) => void }) {
+  const { t } = useTranslation();
+  const [list, setList] = useState<ChatMeta[]>([]);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const refresh = useCallback(async () => setList(await chats.list()), []);
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+  const open = async (id: string) => {
+    try {
+      onOpen(await chats.load(id));
+    } catch (e) {
+      Alert.alert(t("common.error"), errorMessage(e));
+    }
+  };
+  return (
+    <ScrollView contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(12) }} keyboardShouldPersistTaps="handled">
+      <Heading>{t("chatMode.title")}</Heading>
+      <Muted>{t("chatMode.hint", { backend: t(BACKEND_LABEL[useSettings.getState().activeBackend]) })}</Muted>
+      <NewChat onCreated={onOpen} />
+      {list.length === 0 && <Muted>{t("chatMode.empty")}</Muted>}
+      {list.map((m) => (
+        <Card key={m.id}>
+          {renaming?.id === m.id ? (
+            <>
+              <Field label={t("chatMode.rename")} value={renaming.name} onChangeText={(v) => setRenaming({ id: m.id, name: v })} autoFocus />
+              <Button
+                title={t("common.save")}
+                onPress={async () => {
+                  await chats.rename(m.id, renaming.name).catch((e) => Alert.alert(t("common.error"), errorMessage(e)));
+                  setRenaming(null);
+                  refresh();
+                }}
+              />
+            </>
+          ) : (
+            <Pressable onPress={() => open(m.id)}>
+              <Text style={[styles.text, { fontWeight: "700", color: colors.gold, fontSize: 17 }]}>{m.name}</Text>
+              <Muted>
+                {(m.cardName || t("chatMode.noCard")) + (m.agent ? " · 🔧" : "")} · {t("chatMode.messages", { count: m.messageCount })} ·{" "}
+                {new Date(m.updatedAt).toLocaleString(i18n.language)}
+              </Muted>
+            </Pressable>
+          )}
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button title={t("chatMode.open")} variant="secondary" onPress={() => open(m.id)} style={{ flex: 1 }} />
+            <Button title={t("chatMode.rename")} variant="ghost" onPress={() => setRenaming({ id: m.id, name: m.name })} style={{ flex: 1 }} />
+            <Button
+              title={t("chatMode.delete")}
+              variant="ghost"
+              style={{ flex: 1 }}
+              onPress={() =>
+                confirmDestructive(t("chatMode.delete"), t("chatMode.deleteConfirm", { name: m.name }), async () => {
+                  await chats.remove(m.id).catch((e) => Alert.alert(t("common.error"), errorMessage(e)));
+                  refresh();
+                })
+              }
+            />
+          </View>
+        </Card>
+      ))}
+    </ScrollView>
+  );
+}
+
+// --- chat room ----------------------------------------------------------------------
+
+function ToolBubble({ message, result }: { message: ChatMessage; result: Map<string, ChatMessage> }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ marginBottom: 8 }}>
+      {message.content ? <RichText text={message.content} /> : null}
+      {(message.toolCalls ?? []).map((c) => {
+        const r = result.get(c.id);
+        return (
+          <Pressable
+            key={c.id}
+            onPress={() => setOpen(!open)}
+            style={{ backgroundColor: colors.panelAlt, borderRadius: 8, padding: 8, marginTop: 4, borderLeftWidth: 3, borderLeftColor: r?.error ? colors.red : colors.lime }}
+          >
+            <Text style={{ color: colors.lime, fontSize: 14 }}>
+              🔧 {c.name} {r ? (r.error ? "✕" : "✓") : "…"} {open ? "▾" : "▸"}
+            </Text>
+            {open && (
+              <>
+                <Text style={{ color: colors.muted, fontSize: 12, fontFamily: "monospace" }}>{c.arguments}</Text>
+                {r && (
+                  <>
+                    <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>{t("chatMode.toolResult")}</Text>
+                    <Text style={{ color: colors.text, fontSize: 12, fontFamily: "monospace" }}>{r.content.slice(0, 3000)}</Text>
+                  </>
+                )}
+              </>
+            )}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function MessageView({ message, results, userName }: { message: ChatMessage; results: Map<string, ChatMessage>; userName: string }) {
+  if (message.role === "tool") return null;
+  if (message.role === "user") {
+    return (
+      <View style={{ alignSelf: "flex-end", maxWidth: "88%", marginBottom: 10, backgroundColor: colors.panelAlt, borderRadius: 10, padding: 10 }}>
+        <Text style={{ color: colors.muted, fontSize: 12 }}>{userName}</Text>
+        <Text style={{ color: colors.action, fontSize: 16 }}>{message.content}</Text>
+      </View>
+    );
+  }
+  if (message.toolCalls?.length) return <ToolBubble message={message} result={results} />;
+  return (
+    <View style={{ marginBottom: 10, paddingHorizontal: spacing(1) }}>
+      {message.error ? <Text style={{ color: colors.red }}>{message.content}</Text> : <RichText text={message.content} />}
+    </View>
+  );
+}
+
+function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => void }) {
+  const { t } = useTranslation();
+  const [session, setSession] = useState(initial);
+  const [live, setLive] = useState<ChatMessage[]>([]);
+  const [streaming, setStreaming] = useState("");
+  const [input, setInput] = useState("");
+  const [running, setRunning] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  const liveRef = useRef<ChatMessage[]>([]);
+  const listRef = useRef<FlatList<ChatMessage>>(null);
+  const gameBusy = useRuntime((s) => s.busy);
+  const enabledCount = useTools((s) => s.tools.filter((x) => x.enabled).length);
+  // Leaving the chat stops a reply in progress (what was produced is still saved).
+  useEffect(() => () => controller.current?.abort(), []);
+
+  const persist = async (s: ChatSession) => {
+    setSession(s);
+    try {
+      setSession(await chats.save(s));
+    } catch (e) {
+      Alert.alert(t("common.error"), errorMessage(e));
+    }
+  };
+
+  const send = async (text: string) => {
+    if (gameBusy || running) {
+      Alert.alert(t("chatMode.title"), t("chatMode.busy"));
+      return;
+    }
+    const user: ChatMessage = { id: msgId(), role: "user", content: text, at: Date.now() };
+    const base = { ...session, messages: [...session.messages, user] };
+    setSession(base);
+    setRunning(true);
+    const ac = new AbortController();
+    controller.current = ac;
+    let produced: ChatMessage[] = [];
+    try {
+      produced = await sendChat(
+        base,
+        confirmTool,
+        (p, s) => {
+          liveRef.current = [...p];
+          setLive([...p]);
+          setStreaming(s);
+        },
+        ac.signal,
+      );
+      await persist({ ...base, messages: [...base.messages, ...produced] });
+    } catch (e) {
+      const aborted = ac.signal.aborted;
+      const note: ChatMessage = {
+        id: msgId(),
+        role: "assistant",
+        content: aborted ? t("chatMode.stopped") : `${t("common.error")}: ${errorMessage(e)}`,
+        error: true,
+        at: Date.now(),
+      };
+      // Keep what was produced before the error, but never a dangling tool call.
+      const partial = liveRef.current.length ? liveRef.current : produced;
+      const safe = dropDanglingToolCalls(partial);
+      await persist({ ...base, messages: [...base.messages, ...safe, note] });
+    } finally {
+      liveRef.current = [];
+      setLive([]);
+      setStreaming("");
+      setRunning(false);
+      controller.current = null;
+    }
+  };
+
+  const all = [...session.messages, ...live];
+  const results = new Map(all.filter((m) => m.role === "tool" && m.toolCallId).map((m) => [m.toolCallId as string, m]));
+  const data = streaming ? [...all, { id: "streaming", role: "assistant" as const, content: streaming, at: 0 }] : all;
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", padding: spacing(2), gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <Pressable onPress={onBack} disabled={running} hitSlop={10}>
+          <Text style={{ color: colors.gold, fontSize: 16 }}>‹ {t("chatMode.back")}</Text>
+        </Pressable>
+        <Text style={[styles.text, { flex: 1, fontWeight: "700" }]} numberOfLines={1}>
+          {session.name}
+        </Text>
+        <Pressable onPress={() => setShowSettings(!showSettings)} hitSlop={10}>
+          <Text style={{ color: colors.gold, fontSize: 18 }}>⚙</Text>
+        </Pressable>
+      </View>
+      {showSettings && (
+        <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={{ padding: spacing(3) }} keyboardShouldPersistTaps="handled">
+          <Toggle label={t("chatMode.agent")} value={session.agent} onChange={(v) => persist({ ...session, agent: v })} />
+          <Muted>{session.agent ? t("chatMode.agentHint", { count: enabledCount }) : t("chatMode.agentOff")}</Muted>
+          <Field
+            label={t("chatMode.userName")}
+            defaultValue={session.userName}
+            onEndEditing={(e) => e.nativeEvent.text.trim() && persist({ ...session, userName: e.nativeEvent.text.trim() })}
+          />
+          <Field
+            label={t("chatMode.systemExtra")}
+            help={t("chatMode.systemExtraHelp")}
+            multiline
+            defaultValue={session.systemExtra}
+            onEndEditing={(e) => persist({ ...session, systemExtra: e.nativeEvent.text })}
+          />
+          <Button
+            title={t("chatMode.clear")}
+            variant="ghost"
+            disabled={running}
+            onPress={() =>
+              confirmDestructive(t("chatMode.clear"), t("chatMode.clearConfirm"), () => {
+                const greeting = cardGreeting(session.card, session.userName);
+                persist({
+                  ...session,
+                  messages: greeting ? [{ id: msgId(), role: "assistant", content: greeting, at: Date.now() }] : [],
+                });
+              })
+            }
+          />
+        </ScrollView>
+      )}
+      {session.agent && enabledCount === 0 ? (
+        <Text style={{ color: colors.muted, padding: spacing(2), fontSize: 13 }}>{t("chatMode.noTools")}</Text>
+      ) : null}
+      <FlatList
+        ref={listRef}
+        data={data}
+        keyExtractor={(m) => m.id}
+        renderItem={({ item }) => <MessageView message={item} results={results} userName={session.userName} />}
+        contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(6) }}
+        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+        ListEmptyComponent={<Muted>{session.card ? t("chatMode.emptyCard", { name: session.card.name }) : t("chatMode.emptyChat")}</Muted>}
+      />
+      <View style={{ borderTopWidth: 1, borderTopColor: colors.border, padding: spacing(3), backgroundColor: colors.panel }}>
+        {running ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <ActivityIndicator color={colors.gold} />
+            <Text style={[styles.text, { flex: 1 }]}>{t("chatMode.thinking")}</Text>
+            <Button title={t("chat.stop")} variant="ghost" onPress={() => controller.current?.abort()} />
+          </View>
+        ) : (
+          <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+            <TextInput
+              value={input}
+              onChangeText={setInput}
+              placeholder={t("chatMode.placeholder")}
+              placeholderTextColor={colors.muted}
+              multiline
+              style={[styles.input, { flex: 1, maxHeight: 140 }]}
+            />
+            <Button
+              title={t("chat.send")}
+              disabled={!input.trim()}
+              onPress={() => {
+                const text = input.trim();
+                setInput("");
+                send(text);
+              }}
+            />
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+export default function ChatMode() {
+  const [open, setOpen] = useState<ChatSession | null>(null);
+  return open ? <ChatRoom key={open.id} initial={open} onBack={() => setOpen(null)} /> : <ChatList onOpen={setOpen} />;
+}
