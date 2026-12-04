@@ -28,10 +28,10 @@ index 76c65ee..7e17cba 100644
      } catch (UnsatisfiedLinkError e) {
 diff --git a/node_modules/llama.rn/android/src/main/java/com/rnllama/WaidrinEngine.java b/node_modules/llama.rn/android/src/main/java/com/rnllama/WaidrinEngine.java
 new file mode 100644
-index 0000000..25583b8
+index 0000000..ad5b7c7
 --- /dev/null
 +++ b/node_modules/llama.rn/android/src/main/java/com/rnllama/WaidrinEngine.java
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,143 @@
 +// Waidrin Mobile patch (applied with patch-package, see patches/llama.rn+0.12.9.patch).
 +// Lets the app load an updated llama.rn/llama.cpp engine that was downloaded and verified
 +// into <filesDir>/engines/<build>/, with automatic rollback when that engine crashes the app.
@@ -97,7 +97,9 @@ index 0000000..25583b8
 +  private static void markBroken(File root, String build, String reason) {
 +    List<String> broken = new ArrayList<>(Arrays.asList(read(new File(root, "broken.txt")).split("\n")));
 +    if (!broken.contains(build)) broken.add(build);
-+    write(new File(root, "broken.txt"), String.join("\n", broken).trim());
++    StringBuilder text = new StringBuilder(); // (String.join needs API 26)
++    for (String b : broken) if (!b.isEmpty()) text.append(b).append('\n');
++    write(new File(root, "broken.txt"), text.toString().trim());
 +    write(new File(root, "rollback.txt"), build + "\n" + reason);
 +    if (build.equals(read(new File(root, "active.txt")))) {
 +      // Fall back to the last good build, else to the bundled engine.
