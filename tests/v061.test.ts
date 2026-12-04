@@ -220,3 +220,21 @@ test("chat memory travels in the game ZIP", () => {
   const none = exportGameZip({ meta: { id: "g", name: "G", createdAt: 1, updatedAt: 1 }, data: { version: 1, engine: snapshotEngine({ ...initialState, view: "chat" } as State), extras: defaultExtras("es") }, images: [], appVersion: "t" });
   assert.equal(importGameZip(none).chatMemory, null);
 });
+
+// --- Update check ---------------------------------------------------------------------------------
+import { compareVersions, newestRelease, parseVersion } from "../src/updates";
+
+test("update check: versions and newest release", () => {
+  assert.deepEqual(parseVersion("v0.6.0-fase5"), [0, 6, 0]);
+  assert.equal(parseVersion("nightly"), null);
+  assert.ok(compareVersions("v0.6.1", "0.6.0") > 0);
+  assert.equal(compareVersions("v0.6.0-fase5", "0.6.0"), 0);
+  const r = newestRelease([
+    { tag_name: "v0.5.1", html_url: "a", prerelease: true, published_at: "2026-12-01", assets: [] },
+    { tag_name: "v0.6.1", html_url: "b", prerelease: true, published_at: "2026-12-04", assets: [{ name: "x.apk", browser_download_url: "u" }] },
+    { tag_name: "v0.7.0", draft: true },
+  ]);
+  assert.equal(r?.tag, "v0.6.1");
+  assert.equal(r?.apk, "u");
+  assert.equal(newestRelease(null), null);
+});

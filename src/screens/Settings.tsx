@@ -10,6 +10,7 @@ import type { MemorySettings as MemorySettingsType } from "../game/types";
 import { type LanguagePreference, setAppLanguage } from "../i18n";
 import { defaultToolsOn } from "../chat/toolsGate";
 import { AppearanceCard } from "../components/AppearanceCard";
+import { EngineCard } from "../components/EngineCard";
 import { ToolsToggle } from "../components/ToolsToggle";
 import { useSettings } from "../settings/store";
 import { spacing } from "../theme";
@@ -77,6 +78,7 @@ export default function Settings() {
   return (
     <ScrollView contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(12) }} keyboardShouldPersistTaps="handled">
       <Heading>{t("settings.title")}</Heading>
+      <EngineCard />
       <Card>
         <Label>{t("settings.uiLanguage")}</Label>
         <Segmented

@@ -1039,6 +1039,16 @@ const es: Translations = {
     rememberNow: "Recordar ahora",
     added: "Datos nuevos: {{count}}",
   },
+  engine: {
+    title: "Motor en el teléfono",
+    active: "Activo: {{name}} — {{version}}",
+    unavailable: "El motor en el teléfono no está disponible: {{reason}}",
+    howUpdated: "Hoy el motor (llama.cpp) se actualiza con cada APK. Cambiar de versión de motor dentro de la app, con vuelta atrás automática, está previsto para la Fase 6 (docs/ENGINE-UPDATES.md).",
+    check: "Buscar actualizaciones de la app",
+    newer: "Hay una versión nueva: {{tag}} (tienes la {{current}}).",
+    upToDate: "Tienes la versión más reciente ({{current}}).",
+    open: "Abrir la página de la versión",
+  },
 };
 
 export default es;

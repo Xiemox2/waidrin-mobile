@@ -62,6 +62,7 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 - Live2D sigue pendiente.
 - La memoria de chats elige los datos por palabras clave y por recencia (aún no usa embeddings). Cada extracción es una petición extra al modelo.
 - La corrección de plantillas / tokens de parada queda en pausa, como pidió el usuario.
+- **Motor actualizable:** hoy llama.cpp se actualiza con cada APK. Ajustes muestra el build activo y busca versiones nuevas. El cambio de motor dentro de la app, con vuelta atrás, está diseñado en [docs/ENGINE-UPDATES.md](docs/ENGINE-UPDATES.md) para la Fase 6.
 
 ## v0.6.0: Fase 5
 

@@ -1038,6 +1038,16 @@ const en = {
     rememberNow: "Remember now",
     added: "New facts: {{count}}",
   },
+  engine: {
+    title: "On-device engine",
+    active: "Active: {{name}} — {{version}}",
+    unavailable: "The on-device engine is not available: {{reason}}",
+    howUpdated: "Today the engine (llama.cpp) is updated with each APK. Switching engine versions inside the app, with automatic rollback, is planned for Phase 6 (docs/ENGINE-UPDATES.md).",
+    check: "Check for app updates",
+    newer: "New version available: {{tag}} (you have {{current}}).",
+    upToDate: "You have the newest version ({{current}}).",
+    open: "Open the release page",
+  },
 };
 
 export default en;

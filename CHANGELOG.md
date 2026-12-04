@@ -30,6 +30,7 @@ Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compi
   - **Inyección**: datos fijados, luego por palabras clave del contexto y luego por recencia, dentro del presupuesto (350 tokens por defecto).
   - **Pantalla**: ver, editar, fijar, borrar, añadir, olvidar un personaje u olvidarlo todo, y pausar. En cada chat: «No recordar este chat» y «Recordar ahora».
   - **ZIP / sincronización**: va en el ZIP (`chat-memory.json`: la memoria del usuario y la de los personajes cuyas cards están en la partida) y en la sincronización LAN; al importar se fusiona sin duplicados.
+- **Motor en el teléfono** (Ajustes): muestra el build activo de llama.cpp y busca versiones nuevas de la app en GitHub Releases. El cambio de motor dentro de la app, con vuelta atrás automática, queda analizado y diseñado en `docs/ENGINE-UPDATES.md` como primer punto de la Fase 6 (no implementado).
 - Pruebas nuevas: `tests/v061.test.ts`.
 
 ### Límites
