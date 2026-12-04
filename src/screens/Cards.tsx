@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Character Cards V1/V2/V3: import, use as protagonist or as an NPC in the current game.
 
-import { type Gender, type Race, useStateStore } from "@waidrin/engine";
+import { useStateStore } from "@waidrin/engine";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { confirmDestructive, errorMessage } from "../components/confirm";
+import { ProcessingOverlay } from "../components/Overlays";
 import { Button, Card, Heading, Label, Muted, Segmented, styles } from "../components/ui";
-import { guessGenderRace } from "../game/cards";
-import { pickCharacterCard } from "../game/cardImport";
+import type { CardBatchResult } from "../game/cardBatch";
+import { pickCardFolder, pickCharacterCard, pickManyCards } from "../game/cardImport";
 import { addCard, addCardAsNpc, removeCard, setProtagonistCard } from "../game/runner";
-import { useGameExtras, useRuntime } from "../game/store";
+import { getExtras, useGameExtras, useRuntime } from "../game/store";
 import type { CharacterCard } from "../game/types";
 import i18n from "../i18n";
 import { colors, spacing } from "../theme";
@@ -33,45 +34,11 @@ export async function importCardInteractive(): Promise<CharacterCard | null> {
   }
 }
 
-function GenderRacePicker({
-  value,
-  onChange,
-}: {
-  value: { gender: Gender; race: Race };
-  onChange: (v: { gender: Gender; race: Race }) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <View>
-      <Label>{t("cards.gender")}</Label>
-      <Segmented<Gender>
-        value={value.gender}
-        onChange={(gender) => onChange({ ...value, gender })}
-        options={[
-          { value: "male", label: t("character.male") },
-          { value: "female", label: t("character.female") },
-        ]}
-      />
-      <Label>{t("cards.race")}</Label>
-      <Segmented<Race>
-        value={value.race}
-        onChange={(race) => onChange({ ...value, race })}
-        options={[
-          { value: "human", label: t("character.human") },
-          { value: "elf", label: t("character.elf") },
-          { value: "dwarf", label: t("character.dwarf") },
-        ]}
-      />
-    </View>
-  );
-}
-
 function CardItem({ card }: { card: CharacterCard }) {
   const { t } = useTranslation();
   const view = useStateStore((s) => s.view);
   const busy = useRuntime((s) => s.busy);
   const protagonistCardId = useGameExtras((s) => s.protagonistCardId);
-  const [looks, setLooks] = useState(() => guessGenderRace(card));
   const [expanded, setExpanded] = useState(false);
   const isProtagonist = protagonistCardId === card.id;
   const canPickProtagonist = BEFORE_WORLD.includes(view);
@@ -90,7 +57,6 @@ function CardItem({ card }: { card: CharacterCard }) {
           {card.description || card.personality}
         </Text>
       </Pressable>
-      {expanded && <GenderRacePicker value={looks} onChange={setLooks} />}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
         {canPickProtagonist ? (
           <Button
@@ -106,13 +72,9 @@ function CardItem({ card }: { card: CharacterCard }) {
             style={{ flexGrow: 1 }}
             disabled={busy}
             onPress={() => {
-              if (!expanded) {
-                // Show the gender/race choice first.
-                setExpanded(true);
-                return;
-              }
               try {
-                addCardAsNpc(card.id, looks.gender, looks.race);
+                // No gender/race questions: chosen automatically, the card's description rules.
+                addCardAsNpc(card.id);
                 Alert.alert(t("cards.title"), t("cards.npcAdded", { name: card.name }));
               } catch (e) {
                 Alert.alert(t("common.error"), errorMessage(e));
@@ -132,21 +94,76 @@ function CardItem({ card }: { card: CharacterCard }) {
   );
 }
 
+function BatchSummary({ result, onClose }: { result: CardBatchResult; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Card style={{ borderColor: colors.cyan }}>
+      <Label>{t("cards.summaryTitle")}</Label>
+      <Text style={styles.text}>
+        {t("cards.summary", { imported: result.imported.length, duplicates: result.duplicates.length, failed: result.failures.length })}
+      </Text>
+      {result.imported.length > 0 && <Muted>✓ {result.imported.map((c) => c.name).join(", ")}</Muted>}
+      {result.duplicates.length > 0 && (
+        <Muted>
+          {t("cards.duplicates")}: {result.duplicates.join(", ")}
+        </Muted>
+      )}
+      {result.failures.map((f) => (
+        <Text key={f.name} style={{ color: colors.red, fontSize: 13, marginTop: 2 }}>
+          ✕ {f.name}: {f.reason}
+        </Text>
+      ))}
+      <Button title={t("common.close")} variant="ghost" onPress={onClose} />
+    </Card>
+  );
+}
+
 export default function Cards() {
   const { t } = useTranslation();
   const cards = useGameExtras((s) => s.cards);
   const view = useStateStore((s) => s.view);
+  const [progress, setProgress] = useState<{ done: number; total: number; current: string } | null>(null);
+  const [summary, setSummary] = useState<CardBatchResult | null>(null);
+
+  const bulk = async (kind: "files" | "folder") => {
+    setSummary(null);
+    try {
+      const onProgress = (done: number, total: number, current: string) => setProgress({ done, total, current });
+      const picker = kind === "files" ? pickManyCards : pickCardFolder;
+      const result = await picker(getExtras().cards, onProgress);
+      if (result) {
+        for (const card of result.imported) addCard(card);
+        setSummary(result);
+      }
+    } catch (e) {
+      Alert.alert(t("common.error"), errorMessage(e));
+    } finally {
+      setProgress(null);
+    }
+  };
+
   return (
     <ScrollView contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(12) }}>
       <Heading>{t("cards.title")}</Heading>
       <Muted>{t("cards.hint")}</Muted>
-      <Button title={t("cards.import")} onPress={() => importCardInteractive()} style={{ marginVertical: 10 }} />
+      <Button title={t("cards.import")} onPress={() => importCardInteractive()} style={{ marginTop: 10 }} />
+      <Button title={t("cards.importMany")} variant="secondary" onPress={() => bulk("files")} />
+      <Button title={t("cards.importFolder")} variant="secondary" onPress={() => bulk("folder")} />
+      <Muted>{t("cards.bulkHint")}</Muted>
+      {summary && <BatchSummary result={summary} onClose={() => setSummary(null)} />}
       {view !== "chat" && !BEFORE_WORLD.includes(view) ? <Muted>{t("cards.protagonistLocked")}</Muted> : null}
       {view !== "chat" ? <Muted>{t("cards.npcNeedsChat")}</Muted> : null}
       {cards.length === 0 && <Muted>{t("cards.empty")}</Muted>}
       {cards.map((c) => (
         <CardItem key={c.id} card={c} />
       ))}
+      {progress && (
+        <ProcessingOverlay
+          title={t("cards.importing", { done: Math.min(progress.done + 1, progress.total), total: progress.total })}
+          message={progress.current}
+          tokenCount={-1}
+        />
+      )}
     </ScrollView>
   );
 }

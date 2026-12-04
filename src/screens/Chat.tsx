@@ -9,8 +9,12 @@ import { ErrorPopup } from "../components/Overlays";
 import { RichText } from "../components/RichText";
 import { Button, Card, Muted, styles } from "../components/ui";
 import { runNext } from "../game/runner";
-import type { AppStepId } from "../game/store";
+import { type AppStepId, getExtras } from "../game/store";
 import { colors, spacing } from "../theme";
+
+function isCardCharacter(name: string): boolean {
+  return getExtras().cards.some((card) => card.name === name);
+}
 
 function EventView({ event, state }: { event: Event; state: StoredState }) {
   const { t } = useTranslation();
@@ -30,9 +34,12 @@ function EventView({ event, state }: { event: Event; state: StoredState }) {
         <Card style={{ borderLeftWidth: 4, borderLeftColor: colors.cyan }}>
           <Muted>{t("chat.meet")}</Muted>
           <Text style={[styles.text, { fontWeight: "700", color: colors.cyan, fontSize: 18 }]}>{c.name}</Text>
-          <Muted>
-            {t(`character.${c.gender}`)} · {t(`character.${c.race}`)}
-          </Muted>
+          {/* Card characters: gender/race are automatic placeholders, so they are not shown. */}
+          {!isCardCharacter(c.name) && (
+            <Muted>
+              {t(`character.${c.gender}`)} · {t(`character.${c.race}`)}
+            </Muted>
+          )}
           <Text style={[styles.text, { marginTop: 6, fontSize: 15 }]}>{c.biography}</Text>
         </Card>
       );

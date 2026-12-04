@@ -18,7 +18,7 @@ import {
   cardToCharacter,
   cardToLoreEntries,
   fillPlaceholders,
-  guessGenderRace,
+  cardEngineTraits,
   parseCardFile,
   parseCardJson,
   readPngTextChunks,
@@ -273,12 +273,18 @@ test("cards: PNG with chara / ccv3 / iTXt chunks", () => {
 
 test("cards: conversion to an engine character and lorebook", () => {
   const card = parseCardJson(v2);
-  assert.deepEqual(guessGenderRace(card), { gender: "female", race: "elf" });
-  const ch = cardToCharacter(card, "female", "elf", "Ayla");
+  // Race is always "human" (the description defines the species); gender only when obvious.
+  assert.deepEqual(cardEngineTraits(card), { gender: "female", race: "human" });
+  assert.deepEqual(cardEngineTraits({ ...card, description: "A mysterious traveller.", tags: [], personality: "" }), {
+    gender: "male",
+    race: "human",
+  });
+  const ch = cardToCharacter(card, "Ayla");
+  assert.equal(ch.race, "human");
   assert.equal(ch.name, "Seraphina");
   assert.match(ch.biography, /Seraphina is a female elf healer who protects Ayla\./);
   assert.match(ch.biography, /Personality: Kind, brave\./);
-  const huge = cardToCharacter({ ...card, description: "word ".repeat(1000) }, "male", "human");
+  const huge = cardToCharacter({ ...card, description: "word ".repeat(1000) });
   assert.ok(huge.biography.length <= 2000);
   const lore = cardToLoreEntries(card, "Ayla");
   assert.deepEqual(lore.map((e) => e.title), ["Seraphina", "Eldergrove"]);
@@ -369,7 +375,7 @@ test("engine hooks: prompt extras and Character Card protagonist", async () => {
   const card = parseCardJson(v2);
   setEngineHooks({
     getPromptExtras: (_state, promptText) => `MEMORY_MARKER ${promptText.includes("Wave back") ? "ACTION_SEEN" : ""}`,
-    getProtagonistOverride: (state) => cardToCharacter(card, state.protagonist.gender, state.protagonist.race),
+    getProtagonistOverride: () => cardToCharacter(card),
   });
   getState().set({ ...initialState, backends: { t: backend }, activeBackend: "t", view: "character" });
   await next(); // world (+ protagonist from the card, no request)

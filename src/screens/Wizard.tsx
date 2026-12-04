@@ -10,6 +10,7 @@ import WizardStep from "../components/WizardStep";
 import { useSettings } from "../settings/store";
 import { colors } from "../theme";
 import BackendSettings from "./BackendSettings";
+import { useGameExtras } from "../game/store";
 import { ProtagonistCardPicker } from "./Cards";
 
 type StepProps = { onNext: () => void; onBack: () => void };
@@ -61,38 +62,45 @@ export function CharacterSelect({ onNext, onBack }: StepProps) {
   const gender = useStateStore((s) => s.protagonist.gender);
   const race = useStateStore((s) => s.protagonist.race);
   const set = useStateStore((s) => s.set);
+  const cardId = useGameExtras((s) => s.protagonistCardId);
   return (
     <WizardStep title={t("character.title")} onNext={onNext} onBack={onBack}>
-      <Label>{t("character.gender")}</Label>
-      <Segmented<Gender>
-        value={gender}
-        onChange={(v) =>
-          set((s) => {
-            s.protagonist.gender = v;
-          })
-        }
-        options={[
-          { value: "male", label: t("character.male") },
-          { value: "female", label: t("character.female") },
-        ]}
-      />
-      <Label>{t("character.race")}</Label>
-      <Segmented<Race>
-        value={race}
-        onChange={(v) =>
-          set((s) => {
-            s.protagonist.race = v;
-          })
-        }
-        options={[
-          { value: "human", label: t("character.human") },
-          { value: "elf", label: t("character.elf") },
-          { value: "dwarf", label: t("character.dwarf") },
-        ]}
-      />
-      <Muted>{t("character.hint")}</Muted>
-      <View style={{ height: 12 }} />
       <ProtagonistCardPicker />
+      {/* With a Character Card, gender/race are automatic (the card's description rules). */}
+      {cardId ? (
+        <Muted>{t("cards.autoTraits")}</Muted>
+      ) : (
+        <>
+        <Label>{t("character.gender")}</Label>
+        <Segmented<Gender>
+          value={gender}
+          onChange={(v) =>
+            set((s) => {
+              s.protagonist.gender = v;
+            })
+          }
+          options={[
+            { value: "male", label: t("character.male") },
+            { value: "female", label: t("character.female") },
+          ]}
+        />
+        <Label>{t("character.race")}</Label>
+        <Segmented<Race>
+          value={race}
+          onChange={(v) =>
+            set((s) => {
+              s.protagonist.race = v;
+            })
+          }
+          options={[
+            { value: "human", label: t("character.human") },
+            { value: "elf", label: t("character.elf") },
+            { value: "dwarf", label: t("character.dwarf") },
+          ]}
+        />
+        </>
+      )}
+      <Muted>{t("character.hint")}</Muted>
     </WizardStep>
   );
 }

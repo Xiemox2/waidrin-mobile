@@ -3,7 +3,7 @@
 // prompt extras (memory + lorebook), scene summaries into memory, turn counting and
 // automatic / manual memory consolidation, Character Cards.
 
-import { type Gender, getBackend, getState, next, type Race, setEngineHooks } from "@waidrin/engine";
+import { getBackend, getState, next, setEngineHooks } from "@waidrin/engine";
 import { throttle } from "lodash";
 import { activateBackend } from "../backends";
 import { getSettings } from "../settings/store";
@@ -36,7 +36,8 @@ export function installEngineHooks(): void {
     getProtagonistOverride: (state) => {
       const extras = getExtras();
       const card = extras.protagonistCardId ? extras.cards.find((c) => c.id === extras.protagonistCardId) : undefined;
-      return card ? cardToCharacter(card, state.protagonist.gender, state.protagonist.race) : null;
+      // Gender/race come from the card automatically (race "human"); the description rules.
+      return card ? cardToCharacter(card) : null;
     },
   });
 }
@@ -45,6 +46,16 @@ let busyCount = 0;
 function setBusy(delta: number) {
   busyCount = Math.max(0, busyCount + delta);
   useRuntime.setState({ busy: busyCount > 0, ...(busyCount === 0 ? { stepId: null } : {}) });
+}
+
+/** Marks the app busy while `fn` runs (used by Chat / Agent mode, so the game and saves wait). */
+export async function withBusy<T>(fn: () => Promise<T>): Promise<T> {
+  setBusy(1);
+  try {
+    return await fn();
+  } finally {
+    setBusy(-1);
+  }
 }
 
 function wrapProgress(onProgress?: ProgressFn): ProgressFn {
@@ -150,12 +161,12 @@ export function setProtagonistCard(id: string | null): void {
 }
 
 /** Adds the card as an NPC present at the protagonist's current location. */
-export function addCardAsNpc(id: string, gender: Gender, race: Race): void {
+export function addCardAsNpc(id: string): void {
   const card = getExtras().cards.find((c) => c.id === id);
   if (!card) throw new Error("Card not found");
   const state = getState();
   if (state.view !== "chat") throw new Error("Start a game first");
-  const character = cardToCharacter(card, gender, race, state.protagonist.name);
+  const character = cardToCharacter(card, state.protagonist.name);
   if (state.characters.some((c) => normalizeForMatch(c.name) === normalizeForMatch(character.name))) {
     throw new Error(`${character.name} is already in this game`);
   }

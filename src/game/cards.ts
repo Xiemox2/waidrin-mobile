@@ -175,13 +175,24 @@ export function fillPlaceholders(text: string, charName: string, userName: strin
     .replace(/\{\{user\}\}|<USER>/gi, userName || "you");
 }
 
-/** Best guess of the engine's gender/race enums from tags and description (user can change it). */
-export function guessGenderRace(card: CharacterCard): { gender: Gender; race: Race } {
+/** Gender used for a card when the card does not make it obvious. */
+export const DEFAULT_CARD_GENDER: Gender = "male";
+
+/**
+ * Engine traits for a card, chosen automatically (no questions asked): race is always
+ * "human" and gender is inferred only when the card is clearly one or the other.
+ * These enums are never sent to the model for card characters (Waidrin only uses them
+ * to *generate* a protagonist, which a card skips); the card's description, which goes
+ * into the biography, is what defines the character, including another race/species.
+ */
+export function cardEngineTraits(card: CharacterCard): { gender: Gender; race: Race } {
   const text = normalizeForMatch([card.tags.join(" "), card.description.slice(0, 1500), card.personality].join(" "));
-  const female = (text.match(/\b(female|woman|girl|she|her|mujer|chica|ella|elfa|enana)\b/g) ?? []).length;
+  const female = (text.match(/\b(female|woman|girl|she|her|mujer|chica|ella)\b/g) ?? []).length;
   const male = (text.match(/\b(male|man|boy|he|his|him|hombre|chico)\b/g) ?? []).length;
-  const race: Race = /\b(elf|elfa|elfo|elven)\b/.test(text) ? "elf" : /\b(dwarf|enano|enana|dwarven)\b/.test(text) ? "dwarf" : "human";
-  return { gender: female > male ? "female" : "male", race };
+  let gender = DEFAULT_CARD_GENDER;
+  if (female >= 2 && female >= male * 2) gender = "female";
+  else if (male >= 2 && male >= female * 2) gender = "male";
+  return { gender, race: "human" };
 }
 
 function clip(text: string, max: number): string {
@@ -190,7 +201,8 @@ function clip(text: string, max: number): string {
 }
 
 /** Converts a card into a Waidrin character (biography ≤ 2000 chars, as the engine requires). */
-export function cardToCharacter(card: CharacterCard, gender: Gender, race: Race, userName = ""): RawCharacter {
+export function cardToCharacter(card: CharacterCard, userName = ""): RawCharacter {
+  const { gender, race } = cardEngineTraits(card);
   const fill = (t: string) => fillPlaceholders(t, card.name, userName);
   const parts = [fill(card.description), card.personality ? `Personality: ${fill(card.personality)}` : ""].filter((p) => p.trim());
   const biography = clip(parts.join("\n\n") || card.name, 2000);
