@@ -1,11 +1,5 @@
 # CI (GitHub Actions)
 
-`android.yml` es el workflow que compila el APK: typecheck, prueba del motor, `expo prebuild` y `gradlew assembleRelease`. Si el push es un tag `v*`, también publica un prerelease.
+El workflow está activo en [`.github/workflows/android.yml`](../.github/workflows/android.yml). Compila el APK: typecheck, prueba del motor, `expo prebuild` y `gradlew assembleRelease`. Si el push es un tag `v*`, también publica un prerelease.
 
-Para activarlo, cópialo a `.github/workflows/android.yml`. El token que creó este repo no tenía el permiso `workflow` de GitHub, así que no lo pudo subir ahí.
-
-```bash
-gh auth refresh -h github.com -s workflow
-mkdir -p .github/workflows && git mv ci/android.yml .github/workflows/android.yml
-git commit -m "CI: activar workflow de Android" && git push
-```
+Los artefactos del APK quedan en la pestaña Actions de cada corrida. Para una clave de firma propia, agrega estos secretos al repo: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Sin ellos, el APK se firma con la clave *debug* estándar de React Native.

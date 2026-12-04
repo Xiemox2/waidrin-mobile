@@ -30,7 +30,7 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 | Clave de API cifrada con `expo-secure-store` (Android Keystore) | ✅ |
 | Español / inglés (español si el teléfono está en español), con idioma de la app e idioma de la historia por separado | ✅ |
 | Partida guardada automáticamente | ✅ (AsyncStorage) |
-| APK compilado sin EAS (`expo prebuild` + Gradle), localmente y con un workflow de GitHub Actions | ✅ (el workflow está en `ci/android.yml`; ver [ci/README.md](ci/README.md) para activarlo) |
+| APK compilado sin EAS (`expo prebuild` + Gradle), localmente y con un workflow de GitHub Actions | ✅ (workflow activo en [`.github/workflows/android.yml`](.github/workflows/android.yml)) |
 
 **Arquitectura híbrida:** todos los motores implementan la misma interfaz `Backend` de Waidrin.
 - **Cliente puro:** API en la nube o servidor en tu red local. La app solo hace peticiones HTTP.
@@ -70,7 +70,7 @@ src/
   i18n/               es.ts, en.ts
   settings/           ajustes (AsyncStorage) y claves (SecureStore)
 plugins/              plugin de Expo para firmar el APK de release
-ci/android.yml        workflow de GitHub Actions (prebuild + gradle assembleRelease)
+.github/workflows/android.yml  workflow de GitHub Actions (prebuild + gradle assembleRelease)
 ```
 
 Para agregar las fases siguientes: la memoria y el lorebook se conectan en `prompts.ts`/`context.ts` (como el resumen de escenas actual), los nuevos tipos de evento van en `schemas.ts`, y los runtimes nuevos en `src/backends/device/registry.ts`.
