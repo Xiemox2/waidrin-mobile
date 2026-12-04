@@ -2,6 +2,7 @@
 // Chat / Agent mode glue for the app: saved chats, sending a message through the
 // active backend, running tools with the user's confirmation.
 
+import { chatPluginText } from "../plugins/store";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { fetch as expoFetch } from "expo/fetch";
@@ -9,6 +10,7 @@ import { makeFileStorage } from "../game/saveStorage";
 import { withBusy } from "../game/runner";
 import { getSettings } from "../settings/store";
 import { runAgentTurn, type ToolMode } from "./agent";
+import { AGENT_TOOLS, type AgentTask, agentPlusPrompt, applyTaskTool, delegationResult, isAgentTool, subAgentPrompt } from "./agentPlus";
 import { chatInputBudget, getChatTransport } from "./deviceTransport";
 import { cleanGroupReply, groupHistoryFor, groupMembers, groupSystemPrompt, isGroup, pickSpeakers } from "./group";
 import { buildSystemPrompt, dropDanglingToolCalls, trimHistory } from "./prompt";
@@ -48,13 +50,40 @@ export async function sendChat(
   onUpdate: (produced: ChatMessage[], streaming: string, speakerId?: string) => void,
   signal: AbortSignal,
   speakers?: CharacterCard[],
+  onTasks?: (tasks: AgentTask[]) => void,
 ): Promise<ChatMessage[]> {
   return withBusy(async () => {
     const toolsState = useTools.getState();
     // v0.5: the built-in story-memory / lorebook tools of the loaded game are offered too.
     const builtins = session.agent && getSettings().gameTools.builtins && getState().events.length > 0 ? BUILTIN_TOOLS : [];
-    const tools = session.agent ? [...builtins, ...enabledTools()] : [];
-    const runTool = async (tool: ToolManifest, args: unknown, call: ToolCall) => {
+    // v0.6: advanced agent (planning, persistent task memory, delegation to a helper agent).
+    const advanced = session.agent && session.advanced === true;
+    let tasks: AgentTask[] = [...(session.tasks ?? [])];
+    const tools = session.agent ? [...builtins, ...enabledTools(), ...(advanced ? AGENT_TOOLS : [])] : [];
+    const extraFor = () => [session.systemExtra, chatPluginText(session.userName), advanced ? agentPlusPrompt(tasks) : ""].filter((x) => x.trim()).join("\n\n");
+    const runTool = async (tool: ToolManifest, args: unknown, call: ToolCall): Promise<{ content: string; error?: boolean }> => {
+      if (isAgentTool(tool.name)) {
+        const a = (args ?? {}) as Record<string, unknown>;
+        if (tool.name === "delegate") {
+          const helperTools = tools.filter((t) => t.name !== "delegate");
+          const produced = await runAgentTurn({
+            transport: getChatTransport(),
+            system: subAgentPrompt(String(a.role ?? "")),
+            history: [{ id: `sub_${call.id}`, role: "user", content: String(a.task ?? "").slice(0, 4000), at: Date.now() }],
+            tools: helperTools,
+            mode: toolsState.toolMode === "json" ? "json" : "native",
+            maxSteps: Math.min(3, toolsState.maxSteps),
+            runTool,
+            signal,
+          });
+          const answer = [...produced].reverse().find((m) => m.role === "assistant" && !m.toolCalls?.length)?.content ?? "";
+          return { content: delegationResult(answer) };
+        }
+        const r = applyTaskTool(tasks, tool.name, a);
+        tasks = r.tasks;
+        onTasks?.(tasks);
+        return { content: r.result, error: r.result.startsWith("ERROR") };
+      }
       if (isBuiltin(tool.name)) return { content: await runBuiltinTool(tool.name, (args ?? {}) as Record<string, unknown>, builtinContext()) };
       if (usesNetwork(tool) && useTools.getState().confirmNetwork && !(await confirm(tool, call))) {
         return { content: "The user declined to run this tool.", error: true };
@@ -80,7 +109,7 @@ export async function sendChat(
 
     const members = groupMembers(session);
     if (!isGroup(session)) {
-      const system = buildSystemPrompt({ card: session.card, userName: session.userName, extra: session.systemExtra, agent: tools.length > 0, avatar: chatAvatarInstructions(session.card) });
+      const system = buildSystemPrompt({ card: session.card, userName: session.userName, extra: extraFor(), agent: tools.length > 0, avatar: chatAvatarInstructions(session.card) });
       return runOne(system, cleanHistory, (p, s) => onUpdate(p, s, session.card?.id));
     }
 
@@ -88,7 +117,7 @@ export async function sendChat(
     const order = speakers ?? pickSpeakers(members, session.turnMode ?? "roundRobin", session.messages, lastUser?.content ?? "");
     const all: ChatMessage[] = [];
     for (const speaker of order) {
-      const system = groupSystemPrompt({ speaker, members, userName: session.userName, extra: session.systemExtra, agent: tools.length > 0, avatar: chatAvatarInstructions(speaker) });
+      const system = groupSystemPrompt({ speaker, members, userName: session.userName, extra: extraFor(), agent: tools.length > 0, avatar: chatAvatarInstructions(speaker) });
       const history = groupHistoryFor(speaker.id, [...cleanHistory, ...all], session.userName, members[0]?.id);
       const tag = (ms: ChatMessage[]) => ms.map((m) => ({ ...m, speakerId: speaker.id, speakerName: speaker.name }));
       const produced = await runOne(system, history, (p, streaming) => onUpdate([...all, ...tag(p)], streaming, speaker.id));

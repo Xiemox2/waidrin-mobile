@@ -42,6 +42,10 @@ export interface ChatSession {
   systemExtra: string;
   /** Use the installed (enabled) tools in this chat. */
   agent: boolean;
+  /** v0.6: advanced agent (planning, task memory, delegation). Only with `agent`. */
+  advanced?: boolean;
+  /** v0.6: persistent task memory of the agent in this chat. */
+  tasks?: import("./agentPlus").AgentTask[];
   messages: ChatMessage[];
   createdAt: number;
   updatedAt: number;

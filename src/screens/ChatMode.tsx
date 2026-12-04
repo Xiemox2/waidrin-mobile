@@ -2,6 +2,7 @@
 // "Chat / Agent" mode, separate from the Waidrin game: free chat with a Character Card
 // (or none) on the same backends, with optional tool calling. Chats are saved like games.
 
+import { expandPluginCommand } from "../plugins/store";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, FlatList, Image, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -67,6 +68,7 @@ function NewChat({ onCreated }: { onCreated: (s: ChatSession) => void }) {
   const [name, setName] = useState("");
   const [userName, setUserName] = useState("");
   const [agent, setAgent] = useState(() => defaultToolsOn(useSettings.getState().gameTools));
+  const [advanced, setAdvanced] = useState(true);
   const [working, setWorking] = useState(false);
 
   const create = async () => {
@@ -81,6 +83,8 @@ function NewChat({ onCreated }: { onCreated: (s: ChatSession) => void }) {
         userName: user,
         systemExtra: "",
         agent,
+        advanced: agent && advanced,
+        tasks: [],
       });
       const greeting = cardGreeting(card, user);
       if (greeting && card) {
@@ -151,6 +155,8 @@ function NewChat({ onCreated }: { onCreated: (s: ChatSession) => void }) {
       <Field label={t("chatMode.userName")} value={userName} onChangeText={setUserName} autoCapitalize="words" />
       <ToolsToggle label={t("chatMode.agent")} value={agent} onApply={(on) => setAgent(on)} />
       <Muted>{t("toolsWarning.chatHint")}</Muted>
+      {agent ? <Toggle label={t("agentPlus.toggle")} value={advanced} onChange={setAdvanced} /> : null}
+      {agent ? <Muted>{t("agentPlus.hint")}</Muted> : null}
       <Button title={t("chatMode.newChat")} loading={working} onPress={create} />
     </Card>
   );
@@ -350,7 +356,8 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
     }
   };
 
-  const send = async (text: string, speakers?: CharacterCard[]) => {
+  const send = async (typed: string, speakers?: CharacterCard[]) => {
+    const text = typed ? (expandPluginCommand(typed, "chat", session.userName) ?? typed) : typed;
     if (gameBusy || running) {
       Alert.alert(t("chatMode.title"), t("chatMode.busy"));
       return;
@@ -367,6 +374,7 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
     const ac = new AbortController();
     controller.current = ac;
     let produced: ChatMessage[] = [];
+    let latestTasks = base.tasks;
     try {
       produced = await sendChat(
         base,
@@ -379,8 +387,12 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
         },
         ac.signal,
         speakers,
+        (tasks) => {
+          latestTasks = tasks;
+          setSession((s) => ({ ...s, tasks }));
+        },
       );
-      await persist({ ...base, messages: [...base.messages, ...produced] });
+      await persist({ ...base, tasks: latestTasks, messages: [...base.messages, ...produced] });
       const voice = useSettings.getState().voice;
       const lastReply = [...produced].reverse().find((m) => m.role === "assistant" && !m.toolCalls?.length && m.content);
       if (voice.autoRead && voice.tts !== "off" && lastReply) {
@@ -398,7 +410,7 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
       // Keep what was produced before the error, but never a dangling tool call.
       const partial = liveRef.current.length ? liveRef.current : produced;
       const safe = dropDanglingToolCalls(partial);
-      await persist({ ...base, messages: [...base.messages, ...safe, note] });
+      await persist({ ...base, tasks: latestTasks, messages: [...base.messages, ...safe, note] });
     } finally {
       liveRef.current = [];
       setLive([]);
@@ -456,6 +468,20 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
             </>
           )}
           <Muted>{session.agent ? t("chatMode.agentHint", { count: enabledCount }) : t("chatMode.agentOff")}</Muted>
+          {session.agent ? <Toggle label={t("agentPlus.toggle")} value={session.advanced === true} onChange={(v) => persist({ ...session, advanced: v })} /> : null}
+          {session.agent && session.advanced ? (
+            <>
+              <Label>{t("agentPlus.tasks")}</Label>
+              {(session.tasks ?? []).length === 0 ? <Muted>{t("agentPlus.noTasks")}</Muted> : null}
+              {(session.tasks ?? []).map((task) => (
+                <Text key={task.id} style={[styles.text, { fontSize: 14, color: task.done ? colors.muted : colors.text }]}>
+                  {task.done ? "☑" : "☐"} #{task.id} {task.text}
+                  {task.note ? ` — ${task.note}` : ""}
+                </Text>
+              ))}
+              {(session.tasks ?? []).length > 0 ? <Button title={t("agentPlus.clearTasks")} variant="ghost" onPress={() => persist({ ...session, tasks: [] })} /> : null}
+            </>
+          ) : null}
           <Field
             label={t("chatMode.userName")}
             defaultValue={session.userName}
