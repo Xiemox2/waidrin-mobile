@@ -5,6 +5,9 @@
 // - AUTOMATIC1111-style WebUI API (`/sdapi/v1/txt2img`; Forge, SD.Next…), with LoRAs
 //   (`<lora:name:weight>`), checkpoint override and hires-fix upscaling.
 // - OpenAI-compatible `/images/generations` (b64_json).
+// - v0.4.1: Nightmare Mobile's local API (Automatic1111's `/sdapi/v1/txt2img`, Bearer token;
+//   see apps.ts for the sources). It takes the checkpoint via override_settings, but not
+//   `<lora:…>` tags nor hires fix, so those are not sent.
 // On-device SD inside this app is not implemented yet ("device" throws, see README).
 
 import type { GeneratedImage, ImageFetch, ImageSettings } from "./types";
@@ -62,6 +65,22 @@ export function buildA1111Request(s: ImageSettings, prompt: string) {
   return { url: `${trimUrl(s.a1111Url)}/sdapi/v1/txt2img`, body };
 }
 
+export function buildNightmareRequest(s: ImageSettings, prompt: string) {
+  const body: Record<string, unknown> = {
+    prompt: fullPrompt(s, prompt),
+    negative_prompt: s.negativePrompt,
+    steps: s.steps,
+    cfg_scale: s.cfg,
+    width: s.width,
+    height: s.height,
+    seed: s.seed,
+    batch_size: 1,
+  };
+  if (s.sampler.trim()) body.sampler_name = s.sampler.trim();
+  if (s.model.trim()) body.override_settings = { sd_model_checkpoint: s.model.trim() };
+  return { url: `${trimUrl(s.nightmareUrl)}/sdapi/v1/txt2img`, body };
+}
+
 export function buildOpenAIImageRequest(s: ImageSettings, prompt: string) {
   return {
     url: `${trimUrl(s.openaiUrl)}/images/generations`,
@@ -111,7 +130,16 @@ async function errorText(r: { status: number; text(): Promise<string> }): Promis
 export async function generateImage(
   s: ImageSettings,
   prompt: string,
-  deps: { fetch: ImageFetch; apiKey?: string; signal?: AbortSignal; onProgress?: (step: number, total: number) => void },
+  deps: {
+    fetch: ImageFetch;
+    apiKey?: string;
+    /** Nightmare Mobile API token. */
+    token?: string;
+    signal?: AbortSignal;
+    onProgress?: (step: number, total: number) => void;
+    /** Nightmare: poll /sdapi/v1/progress every N ms while it renders (0 = off). */
+    progressPollMs?: number;
+  },
 ): Promise<GeneratedImage> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (s.backend === "localdream") {
@@ -149,6 +177,39 @@ export async function generateImage(
     if (!b64) throw new Error("The WebUI did not return an image");
     return { base64: b64.replace(/^data:image\/\w+;base64,/, ""), ext: "png", width: Math.round(s.width * Math.max(1, s.scale)), height: Math.round(s.height * Math.max(1, s.scale)) };
   }
+  if (s.backend === "nightmare") {
+    const { url, body } = buildNightmareRequest(s, prompt);
+    const auth: Record<string, string> = deps.token ? { Authorization: `Bearer ${deps.token}` } : {};
+    let polling = (deps.progressPollMs ?? 0) > 0 && !!deps.onProgress;
+    const poll = async () => {
+      while (polling) {
+        await new Promise((r) => setTimeout(r, deps.progressPollMs));
+        if (!polling) break;
+        try {
+          const p = await deps.fetch(`${trimUrl(s.nightmareUrl)}/sdapi/v1/progress`, { method: "GET", headers: auth });
+          if (p.ok) {
+            const v = Number((JSON.parse(await p.text()) as { progress?: number }).progress ?? 0);
+            if (polling && v > 0) deps.onProgress?.(Math.round(v * 100), 100);
+          }
+        } catch {
+          // progress is optional
+        }
+      }
+    };
+    const poller = polling ? poll() : Promise.resolve();
+    try {
+      const r = await deps.fetch(url, { method: "POST", headers: { ...headers, ...auth }, body: JSON.stringify(body), signal: deps.signal });
+      if (r.status === 401) throw new Error("Nightmare Mobile: missing or wrong API token (Nightmare → Settings → Advanced → API)");
+      if (!r.ok) throw new Error(`Nightmare Mobile: ${await errorText(r)}`);
+      const data = JSON.parse(await r.text()) as { images?: string[] };
+      const b64 = data.images?.[0];
+      if (!b64) throw new Error("Nightmare Mobile did not return an image");
+      return { base64: b64.replace(/^data:image\/\w+;base64,/, ""), ext: "png", width: s.width, height: s.height };
+    } finally {
+      polling = false; // the poller stops after its current sleep
+      void poller;
+    }
+  }
   if (s.backend === "openai") {
     const { url, body } = buildOpenAIImageRequest(s, prompt);
     if (deps.apiKey) headers.Authorization = `Bearer ${deps.apiKey}`;
@@ -159,7 +220,7 @@ export async function generateImage(
     if (!b64) throw new Error(data.data?.[0]?.url ? "The server returned a URL instead of b64_json; it is not supported yet" : "No image in the response");
     return { base64: b64, ext: "png", width: s.width, height: s.height };
   }
-  throw new Error("On-device image generation inside Waidrin Mobile is not available yet. Use Local Dream (same phone), a WebUI on your PC, or an images API.");
+  throw new Error("On-device image generation inside Waidrin Mobile is not available yet. Use Local Dream or Nightmare Mobile (same phone), a WebUI on your PC, or an images API.");
 }
 
 // --- prompts from the story --------------------------------------------------------

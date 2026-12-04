@@ -9,7 +9,7 @@ import { createHttpBackendFor } from "../backends/http";
 import { confirmDestructive } from "../components/confirm";
 import { Button, Card, Field, Label, Muted, NumberField, Segmented, Toggle, styles } from "../components/ui";
 import { backendUnused, type Unused } from "../settings/samplers";
-import { saveSecret, type SecretId, useSecrets } from "../settings/secrets";
+import { saveSecret, useSecrets } from "../settings/secrets";
 import {
   type BackendKind,
   type HttpBackendConfig,
@@ -48,7 +48,7 @@ function SamplerEditor({ value, onChange, unused }: { value: SamplerSettings; on
   );
 }
 
-function HttpConfigEditor({ kind }: { kind: SecretId }) {
+function HttpConfigEditor({ kind }: { kind: "api" | "lan" }) {
   const { t } = useTranslation();
   const config = useSettings((s) => (kind === "api" ? s.api : s.lan));
   const lanPreset = useSettings((s) => s.lan.preset);
