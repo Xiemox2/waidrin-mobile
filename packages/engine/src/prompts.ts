@@ -4,6 +4,8 @@
 // - prompts take the state's `language` into account (e.g. Spanish narration)
 // - `generateWorldPrompt` is now a function of the state
 // - main prompts include optional extras (memory/lorebook) from `getEngineHooks().getPromptExtras`
+// - optional hooks for the protagonist descriptor (gender chosen by the model) and a
+//   per-game narration style (`getProtagonistDescriptor`, `getNarrationStyle`)
 
 import { convertLocationChangeEventToText, getApproximateTokenCount, getContext } from "./context";
 import { getEngineHooks } from "./hooks";
@@ -56,8 +58,10 @@ The world is populated by humans, elves, and dwarves.
   );
 
 export function generateProtagonistPrompt(state: State): Prompt {
+  // Waidrin Mobile: the app may replace "male human" (e.g. "human": the model picks the gender).
+  const descriptor = getEngineHooks().getProtagonistDescriptor?.(state)?.trim() || `${state.protagonist.gender} ${state.protagonist.race}`;
   return makePrompt(`
-Create a ${state.protagonist.gender} ${state.protagonist.race} protagonist
+Create a ${descriptor} protagonist
 for a fantasy adventure set in the world of ${state.world.name}.
 
 ${state.world.description}
@@ -141,9 +145,15 @@ Write 2-3 paragraphs (no more than 200 words in total).
 Stop when it is the protagonist's turn to speak or act.
 Remember to refer to the protagonist (${state.protagonist.name}) as "you" in your narration.
 Do not explicitly ask the protagonist for a response at the end; they already know what is expected of them.
-`,
+${narrationStyle(state)}`,
     state,
   );
+}
+
+// Waidrin Mobile: per-game style (blank lines so normalize() keeps it as its own block).
+function narrationStyle(state: State): string {
+  const style = getEngineHooks().getNarrationStyle?.(state)?.trim();
+  return style ? `\n\nStyle for this game (follow it even where it differs from the instructions above):\n\n${style}\n` : "";
 }
 
 export function generateActionsPrompt(state: State): Prompt {

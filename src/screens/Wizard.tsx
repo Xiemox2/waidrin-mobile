@@ -2,7 +2,8 @@
 // Setup screens, ported from Waidrin's views (Welcome, ConnectionSetup, GenreSelect,
 // CharacterSelect, ScenarioSetup) to React Native.
 
-import { type Gender, type Race, useStateStore } from "@waidrin/engine";
+import { useStateStore } from "@waidrin/engine";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Image, Pressable, Text, View } from "react-native";
 import { Button, Card, Field, Label, Muted, Segmented, styles } from "../components/ui";
@@ -59,47 +60,19 @@ export function Genre({ onNext, onBack }: StepProps) {
 
 export function CharacterSelect({ onNext, onBack }: StepProps) {
   const { t } = useTranslation();
-  const gender = useStateStore((s) => s.protagonist.gender);
-  const race = useStateStore((s) => s.protagonist.race);
   const set = useStateStore((s) => s.set);
   const cardId = useGameExtras((s) => s.protagonistCardId);
+  // No gender/race questions (v0.4): the engine is told "human" and the model picks the
+  // gender for a generated protagonist; with a card, its description rules.
+  useEffect(() => {
+    set((s) => {
+      s.protagonist.race = "human";
+    });
+  }, [set]);
   return (
     <WizardStep title={t("character.title")} onNext={onNext} onBack={onBack}>
       <ProtagonistCardPicker />
-      {/* With a Character Card, gender/race are automatic (the card's description rules). */}
-      {cardId ? (
-        <Muted>{t("cards.autoTraits")}</Muted>
-      ) : (
-        <>
-        <Label>{t("character.gender")}</Label>
-        <Segmented<Gender>
-          value={gender}
-          onChange={(v) =>
-            set((s) => {
-              s.protagonist.gender = v;
-            })
-          }
-          options={[
-            { value: "male", label: t("character.male") },
-            { value: "female", label: t("character.female") },
-          ]}
-        />
-        <Label>{t("character.race")}</Label>
-        <Segmented<Race>
-          value={race}
-          onChange={(v) =>
-            set((s) => {
-              s.protagonist.race = v;
-            })
-          }
-          options={[
-            { value: "human", label: t("character.human") },
-            { value: "elf", label: t("character.elf") },
-            { value: "dwarf", label: t("character.dwarf") },
-          ]}
-        />
-        </>
-      )}
+      <Muted>{cardId ? t("cards.autoTraits") : t("character.autoTraits")}</Muted>
       <Muted>{t("character.hint")}</Muted>
     </WizardStep>
   );

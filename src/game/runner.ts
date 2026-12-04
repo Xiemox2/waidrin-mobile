@@ -12,6 +12,10 @@ import { buildConsolidationPrompt, ConsolidationSchema } from "./consolidation";
 import { upsertEntry } from "./lorebook";
 import { applyConsolidation, buildInjection, buildScanText, captureSceneSummaries, type Lang } from "./memory";
 import { type AppStepId, getExtras, logTransition, updateExtras, useRuntime } from "./store";
+import i18n from "../i18n";
+import { queueAutoImages } from "../images/service";
+import { recordCheckpoint } from "./branches";
+import { buildStyleText } from "./style";
 import { normalizeForMatch } from "./text";
 import type { CharacterCard } from "./types";
 
@@ -39,6 +43,9 @@ export function installEngineHooks(): void {
       // Gender/race come from the card automatically (race "human"); the description rules.
       return card ? cardToCharacter(card) : null;
     },
+    // v0.4: never ask gender/race; a generated protagonist is "human", the model picks the gender.
+    getProtagonistDescriptor: () => "human (you choose the gender)",
+    getNarrationStyle: () => buildStyleText(getExtras().style),
   });
 }
 
@@ -77,13 +84,26 @@ export async function runNext(action?: string, onProgress?: ProgressFn): Promise
       progress(title, message, count, stepId);
     });
     logTransition(from, getState().view, lastStep || undefined);
-    if (from === "chat") await afterTurn(progress);
+    if (from === "chat") await afterTurn(progress, action ?? "");
+    else if (getState().view === "chat") {
+      // The story just started: first checkpoint (time travel back to the beginning).
+      checkpoint("");
+      queueAutoImages();
+    }
   } finally {
     setBusy(-1);
   }
 }
 
-async function afterTurn(progress: ProgressFn): Promise<void> {
+/** Records the current point on the current branch (branching / time travel). */
+function checkpoint(label: string): void {
+  updateExtras((e) => ({
+    ...e,
+    timeline: recordCheckpoint(e.timeline, getState(), e, label, getSettings().maxCheckpoints, i18n.t("branches.main")),
+  }));
+}
+
+async function afterTurn(progress: ProgressFn, action: string): Promise<void> {
   const settings = getSettings().memory;
   updateExtras((e) => captureSceneSummaries({ ...e, turn: e.turn + 1 }, getState(), settings, lang()));
   const extras = getExtras();
@@ -96,6 +116,8 @@ async function afterTurn(progress: ProgressFn): Promise<void> {
       useRuntime.setState({ lastConsolidationError: message || "?" });
     }
   }
+  checkpoint(action);
+  queueAutoImages();
 }
 
 async function consolidate(progress: ProgressFn): Promise<void> {

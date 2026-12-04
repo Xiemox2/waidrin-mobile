@@ -25,6 +25,18 @@ export interface EngineHooks {
    * to generate one (used for imported Character Cards).
    */
   getProtagonistOverride?: (state: State) => RawCharacter | null | undefined;
+
+  /**
+   * Replaces the "<gender> <race>" words of the protagonist generation prompt (e.g.
+   * "human" lets the model pick the gender). Return null/"" to keep upstream behaviour.
+   */
+  getProtagonistDescriptor?: (state: State) => string | null | undefined;
+
+  /**
+   * Per-game narration style (tone, length, point of view...). Appended to the narration
+   * prompt and given priority over the default style instructions.
+   */
+  getNarrationStyle?: (state: State) => string | null | undefined;
 }
 
 let hooks: EngineHooks = {};
