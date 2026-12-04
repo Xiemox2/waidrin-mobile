@@ -16,6 +16,7 @@ import { getExtras, updateExtras, useGameExtras, useRuntime } from "../game/stor
 import { makeId } from "../game/text";
 import type { GameImage } from "../game/types";
 import { imagesDir, imageUri } from "../images/service";
+import { BLINK_EXPRESSIONS } from "../avatar/motion";
 import { pickExpression } from "./emotion";
 import { expressionOf, isSpriteFile, parseSpritePack, spriteKey } from "./sprites";
 
@@ -126,6 +127,24 @@ export function spriteFor(sets: Record<string, SpriteSet>, name: string, emotion
   if (!set) return null;
   const expr = pickExpression(Object.keys(set.files), emotion);
   return expr ? set.files[expr] : null;
+}
+
+function setFor(sets: Record<string, SpriteSet>, name: string): SpriteSet | null {
+  return sets[spriteKey(name)] ?? sets[spriteKey(name.split(" ")[0])] ?? null;
+}
+
+/** Expression names the character's sprite pack offers (blink frames excluded). */
+export function spriteExpressions(sets: Record<string, SpriteSet>, name: string): string[] {
+  const set = setFor(sets, name);
+  return set ? Object.keys(set.files).filter((e) => !BLINK_EXPRESSIONS.includes(e.toLowerCase())) : [];
+}
+
+/** The "eyes closed" frame of the character's pack, if it has one (used for blinking). */
+export function blinkSprite(sets: Record<string, SpriteSet>, name: string): string | null {
+  const set = setFor(sets, name);
+  if (!set) return null;
+  const key = Object.keys(set.files).find((e) => BLINK_EXPRESSIONS.includes(e.toLowerCase()));
+  return key ? set.files[key] : null;
 }
 
 /** Picks an image file and returns its bytes and extension. */

@@ -10,7 +10,7 @@ import { confirmDestructive, errorMessage } from "../components/confirm";
 import { Button, Card, Field, Heading, Label, Muted, NumberField, Toggle, styles } from "../components/ui";
 import { useGameExtras, useRuntime } from "../game/store";
 import { imageUri } from "../images/service";
-import { useSettings, type VnSettings } from "../settings/store";
+import { type AvatarSettings, useSettings, type VnSettings } from "../settings/store";
 import { colors, spacing } from "../theme";
 import { addGameImage, deleteSpriteSet, importSpriteFolder, importSpriteZip, useSprites } from "../vn/library";
 
@@ -31,6 +31,8 @@ export default function VisualNovel() {
   const view = useStateStore((s) => s.view);
   const [packName, setPackName] = useState("");
   const [working, setWorking] = useState(false);
+  const avatar = useSettings((s) => s.avatar);
+  const setAvatar = (patch: Partial<AvatarSettings>) => update((s) => ({ ...s, avatar: { ...s.avatar, ...patch } }));
   const setVn = (patch: Partial<VnSettings>) => update((s) => ({ ...s, vn: { ...s.vn, ...patch } }));
 
   const run = async (fn: () => Promise<{ characters: string[]; images: number } | boolean | null>) => {
@@ -58,6 +60,14 @@ export default function VisualNovel() {
         <NumberField label={t("vn.pageChars")} value={vn.pageChars} onChange={(n) => setVn({ pageChars: Math.max(80, Math.min(1200, n)) })} />
         <Toggle label={t("vn.avatarsInChat")} value={vn.avatarsInChat} onChange={(avatarsInChat) => setVn({ avatarsInChat })} />
         <Muted>{t("vn.emotionHint")}</Muted>
+      </Card>
+      <Card>
+        <Heading>{t("avatar.title")}</Heading>
+        <Muted>{t("avatar.intro")}</Muted>
+        <Toggle label={t("avatar.modelControl")} value={avatar.modelControl} onChange={(modelControl) => setAvatar({ modelControl })} />
+        <Muted>{t("avatar.modelControlHelp")}</Muted>
+        <Toggle label={t("avatar.motion")} value={avatar.motion} onChange={(motion) => setAvatar({ motion })} />
+        <Muted>{t("avatar.format")}</Muted>
       </Card>
 
       <Card>

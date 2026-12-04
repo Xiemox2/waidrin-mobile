@@ -5,6 +5,7 @@
 // v0.5: vector memory (retrieval before a turn, indexing after it), advanced World Info
 // (timers, "end" position through getPromptSuffix) and the game-mode tools step.
 
+import { gameAvatarInstructions } from "../avatar/prompt";
 import { getBackend, getState, next, setEngineHooks } from "@waidrin/engine";
 import { throttle } from "lodash";
 import { activateBackend } from "../backends";
@@ -17,6 +18,7 @@ import { type AppStepId, getExtras, logTransition, updateExtras, useRuntime } fr
 import i18n from "../i18n";
 import { queueAutoImages } from "../images/service";
 import { indexCurrentGame, retrieveForTurn } from "../rag/service";
+import { gameToolsOn } from "../chat/toolsGate";
 import { researchBeforeNarration } from "./gameTools";
 import { recordCheckpoint } from "./branches";
 import { buildStyleText } from "./style";
@@ -54,7 +56,8 @@ export function installEngineHooks(): void {
     },
     // v0.4: never ask gender/race; a generated protagonist is "human", the model picks the gender.
     getProtagonistDescriptor: () => "human (you choose the gender)",
-    getNarrationStyle: () => buildStyleText(getExtras().style),
+    // v0.5.1: plus the avatar-tag instructions (expressions the sprite packs offer) in VN mode.
+    getNarrationStyle: () => [buildStyleText(getExtras().style), gameAvatarInstructions()].filter(Boolean).join("\n\n"),
   });
 }
 
@@ -116,7 +119,7 @@ async function prepareTurn(action: string, progress: ProgressFn): Promise<void> 
     progress("", "", 0, "retrievingMemory");
     ragText = await retrieveForTurn(action);
   }
-  if (s.gameTools.enabled) {
+  if (gameToolsOn(getExtras().toolsEnabled)) {
     progress("", "", 0, "researching");
     try {
       toolNotes = await researchBeforeNarration(action, new AbortController().signal);

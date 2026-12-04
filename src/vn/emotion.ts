@@ -3,6 +3,8 @@
 // SillyTavern's expression names, the sprite to show for an emotion, and paging a
 // narration into dialogue-box pages with the speaking character.
 
+import { GESTURES, type GestureName, parseAvatarTags, targetsCharacter } from "../avatar/tags";
+
 /** SillyTavern's classify expressions (sprite packs are usually named like this). */
 export const EXPRESSIONS = [
   "admiration", "amusement", "anger", "annoyance", "approval", "caring", "confusion", "curiosity", "desire", "disappointment",
@@ -114,7 +116,14 @@ export interface VnPage {
   text: string;
   /** Character speaking or acting in this page (one of the known names), if any. */
   speaker: string | null;
+  /** Keyword-classifier emotion (the fallback). */
   emotion: Expression;
+  /** v0.5.1: expression the model asked for with [expr:] (null = it gave none: use `emotion`). */
+  expression: string | null;
+  /** v0.5.1: gestures the model asked for ([anim:]) for the speaker, in this page. */
+  gestures: GestureName[];
+  /** Index of the page's first character in the tag-free narration (stable while streaming). */
+  start: number;
 }
 
 function splitLong(paragraph: string, max: number): string[] {
@@ -136,8 +145,12 @@ function splitLong(paragraph: string, max: number): string[] {
 /**
  * Narration → pages for the dialogue box. The speaker is the first known character named
  * in bold (**Name**, as Waidrin writes names) or, failing that, named in the page.
+ * v0.5.1: the model's [expr:] / [anim:] tags are removed from the text and attached to the
+ * page they were written in (an expression stays for that character until changed).
  */
-export function buildVnPages(text: string, knownNames: string[], pageChars = 320): VnPage[] {
+export function buildVnPages(rawText: string, knownNames: string[], pageChars = 320): VnPage[] {
+  const parsed = parseAvatarTags(rawText);
+  const text = parsed.text;
   const names = knownNames.filter(Boolean).sort((a, b) => b.length - a.length);
   const findSpeaker = (raw: string): string | null => {
     const bold = [...raw.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1].trim().toLowerCase());
@@ -155,15 +168,36 @@ export function buildVnPages(text: string, knownNames: string[], pageChars = 320
   };
   const pages: VnPage[] = [];
   let speaker: string | null = null;
+  let cursor = 0;
   for (const para of text.split(/\n+/).map((p) => p.trim()).filter(Boolean)) {
     // Unattributed dialogue belongs to the last character who was named.
     const found = findSpeaker(para);
     const paraSpeaker: string | null = found ?? (/[“"«—]/.test(para) ? speaker : null);
     if (found) speaker = found;
     for (const piece of splitLong(para, Math.max(80, pageChars))) {
+      const at = text.indexOf(piece, cursor);
+      const start = at >= 0 ? at : cursor;
+      cursor = start + piece.length;
       const clean = piece.replace(/\*\*/g, "");
-      pages.push({ text: clean, speaker: paraSpeaker, emotion: classifyEmotion(clean) });
+      pages.push({ text: clean, speaker: paraSpeaker, emotion: classifyEmotion(clean), expression: null, gestures: [], start });
     }
   }
+  // Attach the directives: page i covers [start_i, start_{i+1}); the last one is open-ended.
+  const current = new Map<string, string>(); // lower-case character → model expression
+  const resolve = (target: string | undefined): string | null => {
+    if (!target) return null;
+    return names.find((n) => targetsCharacter({ kind: "expr", value: "", target, at: 0 }, n)) ?? null;
+  };
+  pages.forEach((page, i) => {
+    const end = i + 1 < pages.length ? pages[i + 1].start : Number.POSITIVE_INFINITY;
+    for (const d of parsed.directives) {
+      if (d.at < page.start || d.at >= end) continue;
+      const who = d.target ? resolve(d.target) : page.speaker;
+      if (!who) continue;
+      if (d.kind === "expr") current.set(who.toLowerCase(), d.value);
+      else if (page.speaker && who === page.speaker && (GESTURES as readonly string[]).includes(d.value)) page.gestures.push(d.value as GestureName);
+    }
+    page.expression = page.speaker ? (current.get(page.speaker.toLowerCase()) ?? null) : null;
+  });
   return pages;
 }

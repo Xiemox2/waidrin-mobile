@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Group chats: several Character Cards in one chat, taking turns. Pure.
 
+import { stripAvatarTags } from "../avatar/tags";
 import { fillPlaceholders } from "../game/cards";
 import { normalizeForMatch } from "../game/text";
 import type { CharacterCard } from "../game/types";
@@ -52,7 +53,7 @@ export function pickSpeakers(members: CharacterCard[], mode: GroupTurnMode, mess
   return [members[(lastSpeakerIndex(members, messages) + 1) % members.length]];
 }
 
-export function groupSystemPrompt(opts: { speaker: CharacterCard; members: CharacterCard[]; userName: string; extra: string; agent: boolean }): string {
+export function groupSystemPrompt(opts: { speaker: CharacterCard; members: CharacterCard[]; userName: string; extra: string; agent: boolean; avatar?: string }): string {
   const { speaker, userName } = opts;
   const fill = (t: string) => fillPlaceholders(t, speaker.name, userName);
   const others = opts.members.filter((m) => m.id !== speaker.id);
@@ -70,6 +71,7 @@ export function groupSystemPrompt(opts: { speaker: CharacterCard; members: Chara
   }
   if (opts.agent) parts.push("You can use the available tools when they help; after using them, answer with the result.");
   parts.push("Reply in the same language the user writes in.");
+  if (opts.avatar?.trim()) parts.push(opts.avatar.trim());
   if (opts.extra.trim()) parts.push(opts.extra.trim());
   return parts.join("\n\n");
 }
@@ -86,7 +88,7 @@ export function groupHistoryFor(speakerId: string, messages: ChatMessage[], user
     if (m.role === "user") out.push({ ...m, content: `${userName}: ${m.content}` });
     else if (from === speakerId) out.push(m);
     else if (m.role === "assistant" && m.content.trim()) {
-      out.push({ id: m.id, role: "user", content: `${m.speakerName ?? "?"}: ${m.content}`, at: m.at });
+      out.push({ id: m.id, role: "user", content: `${m.speakerName ?? "?"}: ${stripAvatarTags(m.content)}`, at: m.at });
     }
     // other characters' tool calls / results are not shown
   }

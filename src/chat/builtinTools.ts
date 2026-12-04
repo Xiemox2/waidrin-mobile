@@ -3,6 +3,7 @@
 // They are offered to the game-mode research step and to Chat / Agent mode (pure parts here;
 // the RAG search is injected so this file stays testable).
 
+import { stripAvatarTags } from "../avatar/tags";
 import type { Event } from "@waidrin/engine";
 import { approxTokens, normalizeForMatch, truncateToTokens } from "../game/text";
 import type { LoreEntry } from "../game/types";
@@ -73,7 +74,7 @@ export function keywordSearchEvents(events: Event[], query: string, limit = 4): 
   if (ws.length === 0) return "Nothing found.";
   const hits: { i: number; text: string; score: number }[] = [];
   events.forEach((e, i) => {
-    const text = e.type === "narration" ? e.text : e.type === "action" ? `(action) ${e.action}` : e.type === "location_change" && e.summary ? `(summary) ${e.summary}` : "";
+    const text = e.type === "narration" ? stripAvatarTags(e.text) : e.type === "action" ? `(action) ${e.action}` : e.type === "location_change" && e.summary ? `(summary) ${e.summary}` : "";
     if (!text) return;
     const n = normalizeForMatch(text);
     const score = ws.filter((w) => n.includes(w)).length;

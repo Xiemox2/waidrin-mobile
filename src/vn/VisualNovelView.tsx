@@ -4,14 +4,16 @@
 // dialogue box. Tap the box to advance; the actions stay in the bar below (Chat screen).
 
 import { type Event, useStateStore } from "@waidrin/engine";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, ImageBackground, Pressable, ScrollView, Text, View } from "react-native";
+import { ImageBackground, Pressable, ScrollView, Text, View } from "react-native";
 import { useGameExtras } from "../game/store";
 import { useSettings } from "../settings/store";
 import { colors, spacing } from "../theme";
 import { buildVnPages } from "./emotion";
-import { spriteFor, useAvatar, useBackground, useSprites } from "./library";
+import { blinkSprite, spriteFor, useAvatar, useBackground, useSprites } from "./library";
+import { Avatar2D } from "../avatar/AvatarStage";
+import type { AvatarGesture } from "../avatar/renderer";
 
 export default function VisualNovelView({ busy }: { busy: boolean }) {
   const { t } = useTranslation();
@@ -21,6 +23,7 @@ export default function VisualNovelView({ busy }: { busy: boolean }) {
   const cards = useGameExtras((s) => s.cards);
   const pageChars = useSettings((s) => s.vn.pageChars);
   const sets = useSprites((s) => s.sets);
+  const { modelControl, motion } = useSettings((s) => s.avatar);
   const background = useBackground();
 
   const narrations = useMemo(() => events.map((e, i) => [e, i] as [Event, number]).filter(([e]) => e.type === "narration"), [events]);
@@ -38,16 +41,49 @@ export default function VisualNovelView({ busy }: { busy: boolean }) {
     setPage(0);
   }, [narrations.length]);
 
+  // v0.5.1: while the narration streams, follow the newest page if the reader is on the last one.
+  const prevLen = useRef(0);
+  useEffect(() => {
+    setPage((cur) => (busy && back === 0 && cur >= prevLen.current - 1 ? Math.max(0, pages.length - 1) : cur));
+    prevLen.current = pages.length;
+  }, [pages.length, busy, back]);
+
   const p = pages[Math.min(page, Math.max(0, pages.length - 1))];
   const speaker = p?.speaker && p.speaker !== protagonist ? p.speaker : null;
   const avatar = useAvatar(speaker);
-  const sprite = speaker ? (spriteFor(sets, speaker, p?.emotion ?? "neutral") ?? avatar) : null;
+  // The model's expression when it gave one (and control is on); otherwise the keyword classifier.
+  const expression = modelControl && p?.expression ? p.expression : (p?.emotion ?? "neutral");
+  const sprite = speaker ? (spriteFor(sets, speaker, expression) ?? avatar) : null;
+  const blinkUri = speaker ? blinkSprite(sets, speaker) : null;
   const last = page >= pages.length - 1;
+
+  // Gestures of a page play once, when the page is shown (even while it streams).
+  const played = useRef(new Set<string>());
+  const seq = useRef(0);
+  const [gesture, setGesture] = useState<AvatarGesture | null>(null);
+  const narrationKey = narrations[narrations.length - 1 - back]?.[1] ?? -1;
+  useEffect(() => {
+    if (!modelControl || !motion || !speaker || !p) return;
+    const fresh = p.gestures.map((g, i) => ({ g, key: `${narrationKey}:${p.start}:${i}` })).filter((x) => !played.current.has(x.key));
+    if (fresh.length === 0) return;
+    for (const x of fresh) played.current.add(x.key);
+    setGesture({ id: ++seq.current, name: fresh[fresh.length - 1].g });
+  }, [p, speaker, narrationKey, modelControl, motion]);
 
   return (
     <ImageBackground source={background ? { uri: background } : undefined} style={{ flex: 1, backgroundColor: "#120d08" }} resizeMode="cover">
       <View style={{ flex: 1, justifyContent: "flex-end" }}>
-        {sprite ? <Image source={{ uri: sprite }} style={{ position: "absolute", bottom: 0, left: "10%", right: "10%", top: "8%" }} resizeMode="contain" /> : null}
+        {sprite ? (
+          <Avatar2D
+            uri={sprite}
+            blinkUri={blinkUri}
+            expression={expression}
+            gesture={gesture}
+            talking={busy && back === 0 && last}
+            motion={motion}
+            style={{ position: "absolute", bottom: 0, left: "10%", right: "10%", top: "8%" }}
+          />
+        ) : null}
         <View style={{ flexDirection: "row", justifyContent: "space-between", position: "absolute", top: 8, left: 8, right: 8 }}>
           <Pressable
             disabled={back >= narrations.length - 1}

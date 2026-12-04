@@ -3,6 +3,7 @@
 // server on the LAN (e.g. Kokoro-FastAPI: POST /v1/audio/speech → mp3, played with
 // expo-audio). Local Kokoro inside the app (sherpa-onnx) is not integrated yet.
 
+import { stripAvatarTags } from "../avatar/tags";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import { fetch as expoFetch } from "expo/fetch";
 import * as FileSystem from "expo-file-system/legacy";
@@ -35,7 +36,7 @@ export async function speak(text: string, lang: string): Promise<void> {
   if (v.tts === "off") return;
   await stopSpeaking();
   const my = generation;
-  const clean = cleanForSpeech(text);
+  const clean = cleanForSpeech(stripAvatarTags(text));
   if (!clean) return;
   if (v.tts === "system") {
     for (const part of splitForSpeech(clean)) {

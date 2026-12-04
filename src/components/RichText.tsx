@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Minimal Markdown: **bold** (Waidrin marks character names this way) and *italic*.
+import { stripAvatarTags } from "../avatar/tags";
 import { Text, type TextStyle } from "react-native";
 import { colors } from "../theme";
 
 export function RichText({ text, style }: { text: string; style?: TextStyle }) {
-  const paragraphs = text.split(/\n{2,}/);
+  const paragraphs = stripAvatarTags(text).split(/\n{2,}/);
   return (
     <>
       {paragraphs.map((p, pi) => {

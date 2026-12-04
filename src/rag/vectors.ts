@@ -3,6 +3,7 @@
 // indexing (only new or changed text is embedded), cosine search within a token budget.
 
 import type { Event } from "@waidrin/engine";
+import { stripAvatarTags } from "../avatar/tags";
 import { bytesToBase64, base64ToBytes } from "../game/cards";
 import { approxTokens, truncateToTokens } from "../game/text";
 import type { GameExtrasData } from "../game/types";
@@ -51,7 +52,7 @@ export interface ChunkDraft {
   text: string;
 }
 
-const clean = (t: string) => t.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+const clean = (t: string) => stripAvatarTags(t).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
 
 /**
  * Story chunks: consecutive narration / actions, cut at location changes or at about

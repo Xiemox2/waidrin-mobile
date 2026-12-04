@@ -6,7 +6,7 @@ import { approxTokens } from "../game/text";
 import type { CharacterCard } from "../game/types";
 import type { ChatMessage } from "./types";
 
-export function buildSystemPrompt(opts: { card: CharacterCard | null; userName: string; extra: string; agent: boolean }): string {
+export function buildSystemPrompt(opts: { card: CharacterCard | null; userName: string; extra: string; agent: boolean; avatar?: string }): string {
   const parts: string[] = [];
   const { card, userName } = opts;
   if (card) {
@@ -20,6 +20,7 @@ export function buildSystemPrompt(opts: { card: CharacterCard | null; userName: 
   }
   if (opts.agent) parts.push("You can use the available tools when they help; after using them, answer with the result.");
   parts.push("Reply in the same language the user writes in.");
+  if (opts.avatar?.trim()) parts.push(opts.avatar.trim());
   if (opts.extra.trim()) parts.push(opts.extra.trim());
   return parts.join("\n\n");
 }

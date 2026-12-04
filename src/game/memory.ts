@@ -2,6 +2,7 @@
 // 3-layer memory (Macro / Recent / Immediate) + what gets injected into the prompts.
 // Pure functions (no React Native), unit-tested in tests/phase2.test.ts.
 
+import { stripAvatarTags } from "../avatar/tags";
 import type { Event, State } from "@waidrin/engine";
 import { formatEntry, newEntry, selectWithinBudget, upsertEntry } from "./lorebook";
 import { activateLore, positionOf } from "./worldInfo";
@@ -169,7 +170,7 @@ export function buildScanText(events: Event[], depth: number, promptText = ""): 
   const texts: string[] = [];
   for (let i = events.length - 1; i >= 0 && texts.length < depth; i--) {
     const e = events[i];
-    if (e.type === "narration" && e.text) texts.push(e.text);
+    if (e.type === "narration" && e.text) texts.push(stripAvatarTags(e.text));
     else if (e.type === "action") texts.push(e.action);
   }
   return [...texts.reverse(), promptText].join("\n");
@@ -181,7 +182,7 @@ export function eventsToText(state: State, from: number, maxTokens: number): str
   const lines: string[] = [];
   for (const e of state.events.slice(from)) {
     if (e.type === "action") lines.push(`> ${state.protagonist.name}: ${e.action}`);
-    else if (e.type === "narration" && e.text) lines.push(e.text.replace(/\*\*/g, ""));
+    else if (e.type === "narration" && e.text) lines.push(stripAvatarTags(e.text).replace(/\*\*/g, ""));
     else if (e.type === "location_change") {
       const loc = state.locations[e.locationIndex];
       if (loc) lines.push(`[${state.protagonist.name} enters ${loc.name}]`);
