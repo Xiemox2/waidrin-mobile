@@ -10,10 +10,13 @@
 //   changing only the LoRAs does not reload the model.
 // - MoE models (Qwen3-30B-A3B, OLMoE, Granite MoE...) load like any GGUF; `n_cpu_moe` and
 //   `use_mmap` are exposed, and the expert count is read from the GGUF metadata.
+// v0.4.1: every completion goes through the device gate (gate.ts), so the model can be
+//   freed while Local Dream / Nightmare generate an image and is not reloaded meanwhile.
 
 import { BackendAbortError, BaseBackend, type GenerationRequest, type StructuredOutputMode } from "@waidrin/engine";
 import { llamaRnSamplerParams } from "../../settings/samplers";
 import { type DeviceBackendConfig, NEUTRAL_SAMPLERS } from "../../settings/store";
+import { enterDevice } from "./gate";
 import type { DeviceModelInfo, OnDeviceBackend, OnDeviceRuntime, RuntimeInfo } from "./types";
 
 // biome-ignore lint/suspicious/noExplicitAny: lazily loaded native module
@@ -150,6 +153,19 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
     onText: (visibleText: string) => void,
     signal: AbortSignal,
   ) {
+    const leave = await enterDevice();
+    try {
+      return await this.chatCompletionInner(request, onText, signal);
+    } finally {
+      leave();
+    }
+  }
+
+  private async chatCompletionInner(
+    request: { messages: unknown[]; tools?: unknown[]; jsonSchema?: Record<string, unknown> },
+    onText: (visibleText: string) => void,
+    signal: AbortSignal,
+  ): Promise<{ content: string; toolCalls: { id?: string; name: string; arguments: string }[] }> {
     await this.ensureLoaded();
     if (signal.aborted) throw new BackendAbortError();
     const ctx = this.context;
@@ -198,6 +214,15 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
   }
 
   protected async *stream(request: GenerationRequest, signal: AbortSignal): AsyncGenerator<string> {
+    const leave = await enterDevice();
+    try {
+      yield* this.streamInner(request, signal);
+    } finally {
+      leave();
+    }
+  }
+
+  private async *streamInner(request: GenerationRequest, signal: AbortSignal): AsyncGenerator<string> {
     await this.ensureLoaded();
     if (signal.aborted) throw new BackendAbortError();
     const ctx = this.context;

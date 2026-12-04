@@ -2,7 +2,7 @@
   "expo": {
     "name": "Waidrin Mobile",
     "slug": "waidrin-mobile",
-    "version": "0.4.0",
+    "version": "0.4.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.xiemox2.waidrinmobile",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#15110d",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -52,6 +52,7 @@
         }
       ],
       "./plugins/withReleaseSigning.js",
+      "./plugins/withPackageQueries.js",
       [
         "expo-audio",
         {
