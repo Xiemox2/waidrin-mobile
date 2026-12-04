@@ -12,7 +12,8 @@ export function metaOf(s: ChatSession): ChatMeta {
   return {
     id: s.id,
     name: s.name,
-    cardName: s.card?.name ?? "",
+    cardName: (s.members?.length ?? 0) > 1 ? (s.members ?? []).map((m) => m.name).join(", ") : (s.card?.name ?? ""),
+    memberCount: s.members?.length ?? (s.card ? 1 : 0),
     agent: s.agent,
     messageCount: s.messages.length,
     createdAt: s.createdAt,

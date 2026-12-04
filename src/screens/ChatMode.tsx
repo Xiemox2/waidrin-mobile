@@ -7,11 +7,14 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { RichText } from "../components/RichText";
 import { confirmDestructive, errorMessage } from "../components/confirm";
-import { Button, Card, Field, Heading, Label, Muted, styles, Toggle } from "../components/ui";
+import { Button, Card, Field, Heading, Label, Muted, Segmented, styles, Toggle } from "../components/ui";
 import { type ConfirmTool, chats, sendChat } from "../chat/controller";
 import { cardGreeting, dropDanglingToolCalls } from "../chat/prompt";
 import { useTools } from "../chat/toolStore";
-import type { ChatMessage, ChatMeta, ChatSession } from "../chat/types";
+import { groupMembers, isGroup } from "../chat/group";
+import type { ChatMessage, ChatMeta, ChatSession, GroupTurnMode } from "../chat/types";
+import { DictationButton } from "../voice/Dictation";
+import { speak } from "../voice/service";
 import { pickCharacterCard } from "../game/cardImport";
 import { useGameExtras, useRuntime } from "../game/store";
 import type { CharacterCard } from "../game/types";
@@ -48,7 +51,13 @@ const confirmTool: ConfirmTool = (tool, call) =>
 function NewChat({ onCreated }: { onCreated: (s: ChatSession) => void }) {
   const { t } = useTranslation();
   const gameCards = useGameExtras((s) => s.cards);
-  const [card, setCard] = useState<CharacterCard | null>(null);
+  // v0.4: several cards = group chat.
+  const [picked, setPicked] = useState<CharacterCard[]>([]);
+  const [extraCards, setExtraCards] = useState<CharacterCard[]>([]);
+  const [turnMode, setTurnMode] = useState<GroupTurnMode>("roundRobin");
+  const card = picked[0] ?? null;
+  const toggleCard = (c: CharacterCard) =>
+    setPicked((p) => (p.some((x) => x.id === c.id) ? p.filter((x) => x.id !== c.id) : [...p, c]));
   const [name, setName] = useState("");
   const [userName, setUserName] = useState("");
   const [agent, setAgent] = useState(false);
@@ -59,17 +68,21 @@ function NewChat({ onCreated }: { onCreated: (s: ChatSession) => void }) {
     try {
       const user = userName.trim() || t("chatMode.defaultUser");
       const session = chats.newSession({
-        name: name.trim() || card?.name || t("chatMode.defaultName", { date: new Date().toLocaleDateString(i18n.language) }),
+        name: name.trim() || picked.map((c) => c.name).join(", ") || t("chatMode.defaultName", { date: new Date().toLocaleDateString(i18n.language) }),
         card,
+        members: picked.length > 1 ? picked : undefined,
+        turnMode: picked.length > 1 ? turnMode : undefined,
         userName: user,
         systemExtra: "",
         agent,
       });
       const greeting = cardGreeting(card, user);
-      if (greeting) session.messages.push({ id: msgId(), role: "assistant", content: greeting, at: Date.now() });
+      if (greeting && card) {
+        session.messages.push({ id: msgId(), role: "assistant", content: greeting, speakerId: card.id, speakerName: card.name, at: Date.now() });
+      }
       onCreated(await chats.save(session));
       setName("");
-      setCard(null);
+      setPicked([]);
     } catch (e) {
       Alert.alert(t("common.error"), errorMessage(e));
     } finally {
@@ -98,17 +111,31 @@ function NewChat({ onCreated }: { onCreated: (s: ChatSession) => void }) {
     <Card>
       <Label>{t("chatMode.withCard")}</Label>
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-        {chip(t("chatMode.noCard"), card === null, () => setCard(null), "none")}
-        {gameCards.map((c) => chip(c.name, card?.id === c.id, () => setCard(c), c.id))}
-        {card && !gameCards.some((c) => c.id === card.id) ? chip(card.name, true, () => undefined, "picked") : null}
+        {chip(t("chatMode.noCard"), picked.length === 0, () => setPicked([]), "none")}
+        {[...gameCards, ...extraCards].map((c) => chip(c.name, picked.some((x) => x.id === c.id), () => toggleCard(c), c.id))}
       </View>
+      <Muted>{t("group.pickHint")}</Muted>
+      {picked.length > 1 && (
+        <>
+          <Label>{t("group.turnMode")}</Label>
+          <Segmented<GroupTurnMode>
+            value={turnMode}
+            onChange={setTurnMode}
+            options={(["roundRobin", "all", "mention", "manual"] as const).map((v) => ({ value: v, label: t(`group.mode_${v}`) }))}
+          />
+          <Muted>{t(`group.modeHelp_${turnMode}`)}</Muted>
+        </>
+      )}
       <Button
         title={t("chatMode.importCard")}
         variant="ghost"
         onPress={async () => {
           try {
-            const picked = await pickCharacterCard();
-            if (picked) setCard(picked);
+            const imported = await pickCharacterCard();
+            if (imported) {
+              setExtraCards((x) => [...x, imported]);
+              setPicked((p) => [...p, imported]);
+            }
           } catch (e) {
             Alert.alert(t("common.error"), errorMessage(e));
           }
@@ -234,10 +261,23 @@ function MessageView({ message, results, userName }: { message: ChatMessage; res
       </View>
     );
   }
-  if (message.toolCalls?.length) return <ToolBubble message={message} result={results} />;
+  const label = message.speakerName ? <Text style={{ color: colors.cyan, fontWeight: "700", fontSize: 14 }}>{message.speakerName}</Text> : null;
+  if (message.toolCalls?.length)
+    return (
+      <View>
+        {label}
+        <ToolBubble message={message} result={results} />
+      </View>
+    );
   return (
     <View style={{ marginBottom: 10, paddingHorizontal: spacing(1) }}>
+      {label}
       {message.error ? <Text style={{ color: colors.red }}>{message.content}</Text> : <RichText text={message.content} />}
+      {!message.error && message.content && message.id !== "streaming" ? (
+        <Pressable onPress={() => speak(message.content, i18n.language.startsWith("es") ? "es" : "en").catch(() => undefined)} hitSlop={8} style={{ alignSelf: "flex-end" }}>
+          <Text style={{ color: colors.muted }}>🔊</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -267,13 +307,18 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
     }
   };
 
-  const send = async (text: string) => {
+  const send = async (text: string, speakers?: CharacterCard[]) => {
     if (gameBusy || running) {
       Alert.alert(t("chatMode.title"), t("chatMode.busy"));
       return;
     }
     const user: ChatMessage = { id: msgId(), role: "user", content: text, at: Date.now() };
-    const base = { ...session, messages: [...session.messages, user] };
+    const base = text ? { ...session, messages: [...session.messages, user] } : session;
+    // Group chat in "manual" mode: the user's message is saved; nobody answers until a character is tapped.
+    if (!speakers && isGroup(base) && (base.turnMode ?? "roundRobin") === "manual") {
+      await persist(base);
+      return;
+    }
     setSession(base);
     setRunning(true);
     const ac = new AbortController();
@@ -289,8 +334,14 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
           setStreaming(s);
         },
         ac.signal,
+        speakers,
       );
       await persist({ ...base, messages: [...base.messages, ...produced] });
+      const voice = useSettings.getState().voice;
+      const lastReply = [...produced].reverse().find((m) => m.role === "assistant" && !m.toolCalls?.length && m.content);
+      if (voice.autoRead && voice.tts !== "off" && lastReply) {
+        speak(produced.filter((m) => m.role === "assistant" && !m.toolCalls?.length).map((m) => (m.speakerName ? `${m.speakerName}. ${m.content}` : m.content)).join("\n\n"), i18n.language.startsWith("es") ? "es" : "en").catch(() => undefined);
+      }
     } catch (e) {
       const aborted = ac.signal.aborted;
       const note: ChatMessage = {
@@ -333,6 +384,17 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
       {showSettings && (
         <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={{ padding: spacing(3) }} keyboardShouldPersistTaps="handled">
           <Toggle label={t("chatMode.agent")} value={session.agent} onChange={(v) => persist({ ...session, agent: v })} />
+          {isGroup(session) && (
+            <>
+              <Label>{t("group.turnMode")}</Label>
+              <Segmented<GroupTurnMode>
+                value={session.turnMode ?? "roundRobin"}
+                onChange={(turnMode) => persist({ ...session, turnMode })}
+                options={(["roundRobin", "all", "mention", "manual"] as const).map((v) => ({ value: v, label: t(`group.mode_${v}`) }))}
+              />
+              <Muted>{t(`group.modeHelp_${session.turnMode ?? "roundRobin"}`)}</Muted>
+            </>
+          )}
           <Muted>{session.agent ? t("chatMode.agentHint", { count: enabledCount }) : t("chatMode.agentOff")}</Muted>
           <Field
             label={t("chatMode.userName")}
@@ -382,7 +444,19 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
             <Button title={t("chat.stop")} variant="ghost" onPress={() => controller.current?.abort()} />
           </View>
         ) : (
+          <View>
+          {isGroup(session) && (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 6, alignItems: "center" }}>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>{t("group.replyAs")}</Text>
+              {groupMembers(session).map((m) => (
+                <Pressable key={m.id} onPress={() => send(input.trim(), [m]).then(() => setInput(""))} style={{ backgroundColor: colors.panelAlt, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 }}>
+                  <Text style={{ color: colors.cyan }}>{m.name}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
           <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+            <DictationButton lang={i18n.language.startsWith("es") ? "es" : "en"} onText={(x) => setInput((c) => (c ? `${c} ${x}` : x))} />
             <TextInput
               value={input}
               onChangeText={setInput}
@@ -400,6 +474,7 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
                 send(text);
               }}
             />
+          </View>
           </View>
         )}
       </View>

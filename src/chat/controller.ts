@@ -10,10 +10,12 @@ import { withBusy } from "../game/runner";
 import { getSettings } from "../settings/store";
 import { runAgentTurn, type ToolMode } from "./agent";
 import { chatInputBudget, getChatTransport } from "./deviceTransport";
+import { cleanGroupReply, groupHistoryFor, groupMembers, groupSystemPrompt, isGroup, pickSpeakers } from "./group";
 import { buildSystemPrompt, dropDanglingToolCalls, trimHistory } from "./prompt";
 import { ChatManager } from "./sessions";
 import { enabledTools, installTools, useTools } from "./toolStore";
 import { executeTool, parseToolPackage, type ToolManifest, usesNetwork } from "./tools";
+import type { CharacterCard } from "../game/types";
 import type { ChatMessage, ChatSession, ToolCall } from "./types";
 
 export const chats = new ChatManager(makeFileStorage("chats"));
@@ -32,20 +34,20 @@ function timeZone(): string {
 }
 
 /**
- * Sends the session's last user message and returns the new messages.
- * `onUpdate` gets the in-progress messages and streamed text.
+ * Answers the session's last user message (or, with `speakers`, makes those characters
+ * talk) and returns the new messages. Group chats run one agent turn per speaker, in
+ * order, each seeing the previous replies. `onUpdate` gets the in-progress messages.
  */
 export async function sendChat(
   session: ChatSession,
   confirm: ConfirmTool,
   onUpdate: (produced: ChatMessage[], streaming: string) => void,
   signal: AbortSignal,
+  speakers?: CharacterCard[],
 ): Promise<ChatMessage[]> {
   return withBusy(async () => {
     const toolsState = useTools.getState();
     const tools = session.agent ? enabledTools() : [];
-    const system = buildSystemPrompt({ card: session.card, userName: session.userName, extra: session.systemExtra, agent: tools.length > 0 });
-    const history = trimHistory(dropDanglingToolCalls(session.messages.filter((m) => !(m.role === "assistant" && m.error))), chatInputBudget() - Math.ceil(system.length / 3));
     const runTool = async (tool: ToolManifest, args: unknown, call: ToolCall) => {
       if (usesNetwork(tool) && useTools.getState().confirmNetwork && !(await confirm(tool, call))) {
         return { content: "The user declined to run this tool.", error: true };
@@ -53,28 +55,40 @@ export async function sendChat(
       const content = await executeTool(tool, args, { fetch: toolFetch, locale: getSettings().uiLanguage, timeZone: timeZone() });
       return { content };
     };
-    const run = (mode: ToolMode) =>
-      runAgentTurn({
-        transport: getChatTransport(),
-        system,
-        history,
-        tools,
-        mode,
-        maxSteps: toolsState.maxSteps,
-        runTool,
-        onUpdate,
-        signal,
-      });
-    if (tools.length === 0 || toolsState.toolMode !== "auto") {
-      return run(toolsState.toolMode === "json" ? "json" : "native");
+    const cleanHistory = dropDanglingToolCalls(session.messages.filter((m) => !(m.role === "assistant" && m.error)));
+
+    const runOne = async (system: string, history: ChatMessage[], update: (p: ChatMessage[], s: string) => void) => {
+      const trimmed = trimHistory(history, chatInputBudget() - Math.ceil(system.length / 3));
+      const run = (mode: ToolMode) =>
+        runAgentTurn({ transport: getChatTransport(), system, history: trimmed, tools, mode, maxSteps: toolsState.maxSteps, runTool, onUpdate: update, signal });
+      if (tools.length === 0 || toolsState.toolMode !== "auto") return run(toolsState.toolMode === "json" ? "json" : "native");
+      try {
+        return await run("native");
+      } catch (e) {
+        if (signal.aborted) throw e;
+        // The server / model template may not support `tools`: retry with the JSON fallback.
+        return run("json");
+      }
+    };
+
+    const members = groupMembers(session);
+    if (!isGroup(session)) {
+      const system = buildSystemPrompt({ card: session.card, userName: session.userName, extra: session.systemExtra, agent: tools.length > 0 });
+      return runOne(system, cleanHistory, onUpdate);
     }
-    try {
-      return await run("native");
-    } catch (e) {
-      if (signal.aborted) throw e;
-      // The server / model template may not support `tools`: retry with the JSON fallback.
-      return run("json");
+
+    const lastUser = [...session.messages].reverse().find((m) => m.role === "user");
+    const order = speakers ?? pickSpeakers(members, session.turnMode ?? "roundRobin", session.messages, lastUser?.content ?? "");
+    const all: ChatMessage[] = [];
+    for (const speaker of order) {
+      const system = groupSystemPrompt({ speaker, members, userName: session.userName, extra: session.systemExtra, agent: tools.length > 0 });
+      const history = groupHistoryFor(speaker.id, [...cleanHistory, ...all], session.userName, members[0]?.id);
+      const tag = (ms: ChatMessage[]) => ms.map((m) => ({ ...m, speakerId: speaker.id, speakerName: speaker.name }));
+      const produced = await runOne(system, history, (p, streaming) => onUpdate([...all, ...tag(p)], streaming));
+      all.push(...tag(produced).map((m) => (m.role === "assistant" && !m.toolCalls?.length ? { ...m, content: cleanGroupReply(speaker.name, m.content) } : m)));
+      onUpdate([...all], "");
     }
+    return all;
   });
 }
 

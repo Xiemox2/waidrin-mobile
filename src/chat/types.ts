@@ -20,8 +20,13 @@ export interface ChatMessage {
   toolCallId?: string;
   toolName?: string;
   error?: boolean;
+  /** Group chats: card id / name of the character who wrote this (also on its tool messages). */
+  speakerId?: string;
+  speakerName?: string;
   at: number;
 }
+
+export type GroupTurnMode = "roundRobin" | "all" | "mention" | "manual";
 
 export interface ChatSession {
   version: 1;
@@ -29,6 +34,9 @@ export interface ChatSession {
   name: string;
   /** Snapshot of the card the chat is with (null = plain assistant). */
   card: CharacterCard | null;
+  /** v0.4 group chat: several cards in one chat (when 2+, `card` is the first one). */
+  members?: CharacterCard[];
+  turnMode?: GroupTurnMode;
   userName: string;
   /** Extra instructions added to the system prompt (editable). */
   systemExtra: string;
@@ -43,6 +51,8 @@ export interface ChatMeta {
   id: string;
   name: string;
   cardName: string;
+  /** Group chats: number of characters. */
+  memberCount?: number;
   agent: boolean;
   messageCount: number;
   createdAt: number;
