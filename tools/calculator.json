@@ -1,0 +1,46 @@
+{
+  "format": "waidrin-tool/1",
+  "name": "calculator",
+  "title": "Calculator",
+  "description": "Evaluates an arithmetic expression exactly (+ - * / % ^, parentheses, sqrt, abs, round, floor, ceil, sin, cos, tan, log, ln, pi, e). Use it for any calculation.",
+  "version": "1.0.0",
+  "author": "waidrin-mobile",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "expression": { "type": "string", "description": "The expression, e.g. \"(3 + 4.5) * 2 ^ 3\"" }
+    },
+    "required": ["expression"]
+  },
+  "implementation": {
+    "type": "js",
+    "timeoutMs": 2000,
+    "code": [
+      "const src = String(args.expression).replace(/\\s+/g, '').replace(/,/g, '.');",
+      "let i = 0;",
+      "const fns = { sqrt: Math.sqrt, abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil, sin: Math.sin, cos: Math.cos, tan: Math.tan, log: Math.log10, ln: Math.log, exp: Math.exp };",
+      "const consts = { pi: Math.PI, e: Math.E };",
+      "function fail(msg) { throw new Error(msg + ' at position ' + (i + 1)); }",
+      "function peek() { return src[i]; }",
+      "function expr() { let v = term(); while (peek() === '+' || peek() === '-') { const op = src[i++]; const r = term(); v = op === '+' ? v + r : v - r; } return v; }",
+      "function term() { let v = power(); while (peek() === '*' || peek() === '/' || peek() === '%') { const op = src[i++]; const r = power(); v = op === '*' ? v * r : op === '/' ? v / r : v % r; } return v; }",
+      "function power() { const b = unary(); if (peek() === '^') { i++; return Math.pow(b, power()); } return b; }",
+      "function unary() { if (peek() === '-') { i++; return -unary(); } if (peek() === '+') { i++; return unary(); } return atom(); }",
+      "function atom() {",
+      "  if (peek() === '(') { i++; const v = expr(); if (peek() !== ')') fail('Expected )'); i++; return v; }",
+      "  const num = /^(\\d+\\.?\\d*|\\.\\d+)(e[+-]?\\d+)?/i.exec(src.slice(i));",
+      "  if (num) { i += num[0].length; return parseFloat(num[0]); }",
+      "  const id = /^[a-z]+/i.exec(src.slice(i));",
+      "  if (id) { const name = id[0].toLowerCase(); i += id[0].length;",
+      "    if (name in fns) { if (peek() !== '(') fail('Expected ( after ' + name); i++; const v = expr(); if (peek() !== ')') fail('Expected )'); i++; return fns[name](v); }",
+      "    if (name in consts) return consts[name];",
+      "    fail('Unknown name ' + name); }",
+      "  fail('Unexpected ' + (peek() === undefined ? 'end' : peek()));",
+      "}",
+      "const value = expr();",
+      "if (i < src.length) fail('Unexpected ' + src[i]);",
+      "if (!Number.isFinite(value)) return 'Result: ' + String(value);",
+      "return 'Result: ' + String(Math.round(value * 1e12) / 1e12);"
+    ]
+  }
+}

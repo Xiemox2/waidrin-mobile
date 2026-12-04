@@ -1,0 +1,25 @@
+{
+  "format": "waidrin-tool/1",
+  "name": "wikipedia_summary",
+  "title": "Wikipedia summary",
+  "description": "Returns the introduction of a Wikipedia article. Use the exact article title; lang is the Wikipedia language code (es, en, ...).",
+  "version": "1.0.0",
+  "author": "waidrin-mobile",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "title": { "type": "string", "description": "Article title, e.g. \"Mérida (Yucatán)\"" },
+      "lang": { "type": "string", "description": "Wikipedia language code, e.g. \"es\" or \"en\"" }
+    },
+    "required": ["title", "lang"]
+  },
+  "network": true,
+  "implementation": {
+    "type": "http",
+    "method": "GET",
+    "url": "https://{{lang}}.wikipedia.org/api/rest_v1/page/summary/{{title}}",
+    "headers": { "Accept": "application/json", "Api-User-Agent": "waidrin-mobile (https://github.com/Xiemox2/waidrin-mobile)" },
+    "resultPath": "extract",
+    "maxChars": 4000
+  }
+}

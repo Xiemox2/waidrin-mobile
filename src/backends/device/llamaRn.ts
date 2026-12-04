@@ -143,6 +143,59 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
     if (ctx) await ctx.release();
   }
 
+  /** Chat / Agent mode: llama.rn formats `tools` with the model's Jinja template and parses tool calls. */
+  async chatCompletion(
+    request: { messages: unknown[]; tools?: unknown[]; jsonSchema?: Record<string, unknown> },
+    onText: (visibleText: string) => void,
+    signal: AbortSignal,
+  ) {
+    await this.ensureLoaded();
+    if (signal.aborted) throw new BackendAbortError();
+    const ctx = this.context;
+    const config = this.getConfig();
+    const params: Record<string, unknown> = {
+      messages: request.messages,
+      n_predict: config.maxTokens,
+      temperature: config.temperature,
+      min_p: 0.03,
+      jinja: true,
+    };
+    if (request.tools && request.tools.length > 0) {
+      params.tools = request.tools;
+      params.tool_choice = "auto";
+    }
+    if (request.jsonSchema) {
+      params.response_format = { type: "json_schema", json_schema: { strict: true, schema: request.jsonSchema } };
+    }
+    let raw = "";
+    const onAbort = () => {
+      ctx.stopCompletion().catch(() => undefined);
+    };
+    signal.addEventListener("abort", onAbort);
+    try {
+      const result = await ctx.completion(params, (data: { token?: string; content?: string }) => {
+        if (typeof data?.content === "string") onText(data.content);
+        else if (data?.token) {
+          raw += data.token;
+          onText(raw);
+        }
+      });
+      if (signal.aborted) throw new BackendAbortError();
+      const toolCalls = Array.isArray(result?.tool_calls)
+        ? result.tool_calls
+            .filter((c: { function?: { name?: string } }) => c?.function?.name)
+            .map((c: { id?: string; function: { name: string; arguments?: string } }) => ({
+              id: c.id,
+              name: c.function.name,
+              arguments: c.function.arguments || "{}",
+            }))
+        : [];
+      return { content: String(result?.content ?? result?.text ?? ""), toolCalls };
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
+
   protected async *stream(request: GenerationRequest, signal: AbortSignal): AsyncGenerator<string> {
     await this.ensureLoaded();
     if (signal.aborted) throw new BackendAbortError();

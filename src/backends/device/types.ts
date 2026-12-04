@@ -39,6 +39,15 @@ export interface OnDeviceBackend extends Backend {
   isLoaded(): boolean;
   /** Details of the loaded model, if any. */
   modelInfo(): DeviceModelInfo | null;
+  /**
+   * Raw chat completion for Chat / Agent mode (messages, optional OpenAI-style `tools`
+   * through the model's Jinja chat template, optional JSON schema).
+   */
+  chatCompletion(
+    request: { messages: unknown[]; tools?: unknown[]; jsonSchema?: Record<string, unknown> },
+    onText: (visibleText: string) => void,
+    signal: AbortSignal,
+  ): Promise<{ content: string; toolCalls: { id?: string; name: string; arguments: string }[] }>;
 }
 
 export interface OnDeviceRuntime {

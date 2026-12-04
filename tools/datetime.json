@@ -1,0 +1,29 @@
+{
+  "format": "waidrin-tool/1",
+  "name": "current_datetime",
+  "title": "Current date and time",
+  "description": "Returns the current date, time, weekday and time zone of the phone. Optionally in another IANA time zone (e.g. \"Europe/Madrid\").",
+  "version": "1.0.0",
+  "author": "waidrin-mobile",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "timeZone": { "type": "string", "description": "Optional IANA time zone, e.g. \"America/Mexico_City\"" }
+    }
+  },
+  "implementation": {
+    "type": "js",
+    "timeoutMs": 2000,
+    "code": [
+      "const now = new Date();",
+      "const zone = args.timeZone ? String(args.timeZone) : context.timeZone;",
+      "let text;",
+      "try {",
+      "  text = now.toLocaleString(context.locale || 'en', { timeZone: zone, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });",
+      "} catch (e) {",
+      "  text = now.toString();",
+      "}",
+      "return { localTime: text, timeZone: zone, isoUtc: now.toISOString() };"
+    ]
+  }
+}

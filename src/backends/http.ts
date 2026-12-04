@@ -36,6 +36,14 @@ export function createHttpBackend(kind: SecretId): OpenAICompatibleBackend {
   }, streamingFetch);
 }
 
+/** Current engine-style settings of the API or LAN backend (used by Chat / Agent mode). */
+export function getHttpSettings(kind: SecretId): OpenAICompatibleSettings {
+  const s = getSettings();
+  return toEngineSettings(kind === "api" ? s.api : s.lan, getSecret(kind));
+}
+
+export { streamingFetch };
+
 /** Builds a throwaway backend for testing a config that may not be saved yet. */
 export function createHttpBackendFor(config: HttpBackendConfig, apiKey: string): OpenAICompatibleBackend {
   return new OpenAICompatibleBackend(() => toEngineSettings(config, apiKey), streamingFetch);

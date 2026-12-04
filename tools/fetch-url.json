@@ -1,0 +1,25 @@
+{
+  "format": "waidrin-tool/1",
+  "name": "fetch_url",
+  "title": "Read a web page",
+  "description": "Downloads a web page (http or https URL) and returns its text without HTML, cut to about 6000 characters.",
+  "version": "1.0.0",
+  "author": "waidrin-mobile",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "url": { "type": "string", "description": "Full URL starting with https:// or http://" }
+    },
+    "required": ["url"]
+  },
+  "network": true,
+  "implementation": {
+    "type": "http",
+    "method": "GET",
+    "url": "{{{url}}}",
+    "headers": { "Accept": "text/html,text/plain;q=0.9,*/*;q=0.5" },
+    "stripHtml": true,
+    "maxChars": 6000,
+    "timeoutMs": 20000
+  }
+}
