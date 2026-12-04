@@ -2,6 +2,7 @@
 // Waidrin Mobile — React Native frontend for the Waidrin engine.
 // Roadmap by Xiemox2 (detailed with Grok). Built and developed by Hern, a Grok Bot, for Xiemox2.
 
+import ChatMemory from "./src/screens/ChatMemory";
 import { useNav } from "./src/navigation";
 import "./src/i18n";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -62,6 +63,7 @@ type Panel =
   | "sync"
   | "plugins"
   | "multiplayer"
+  | "chatMemory"
   | "cards"
   | "images"
   | "voice"
@@ -84,6 +86,7 @@ const PANEL_TITLES: Record<Exclude<Panel, null | "menu">, string> = {
   sync: "menu.sync",
   plugins: "menu.plugins",
   multiplayer: "menu.multiplayer",
+  chatMemory: "menu.chatMemory",
   cards: "menu.cards",
   debug: "menu.debug",
   settings: "settings.title",
@@ -230,6 +233,7 @@ function Main() {
                     ["style", t("menu.style")],
                     ["chatMode", t("menu.chatMode")],
                     ["tools", t("menu.tools")],
+                    ["chatMemory", t("menu.chatMemory")],
                     ["memory", t("menu.memory")],
                     ["lorebook", t("menu.lorebook")],
                     ["vectors", t("menu.vectors")],
@@ -284,6 +288,7 @@ function Main() {
             {panel === "sync" && <Sync />}
             {panel === "plugins" && <Plugins />}
             {panel === "multiplayer" && <Multiplayer />}
+            {panel === "chatMemory" && <ChatMemory />}
             {panel === "images" && <ImageSettings />}
             {panel === "voice" && <VoiceSettings />}
             {panel === "chatMode" && <ChatMode />}

@@ -22,6 +22,7 @@ import { BUILTIN_TOOLS, isBuiltin, runBuiltinTool } from "./builtinTools";
 import { enabledTools, installTools, useTools } from "./toolStore";
 import { executeTool, parseToolPackage, type ToolManifest, usesNetwork } from "./tools";
 import { parseToolCommand } from "./toolCommands";
+import { chatMemoryText } from "./memoryStore";
 import { newCallId } from "./transport";
 import type { CharacterCard } from "../game/types";
 import type { ChatMessage, ChatSession, ToolCall } from "./types";
@@ -62,7 +63,8 @@ export async function sendChat(
     const advanced = session.agent && session.advanced === true;
     let tasks: AgentTask[] = [...(session.tasks ?? [])];
     const tools = session.agent ? [...builtins, ...enabledTools(), ...(advanced ? AGENT_TOOLS : [])] : [];
-    const extraFor = () => [session.systemExtra, chatPluginText(session.userName), advanced ? agentPlusPrompt(tasks) : ""].filter((x) => x.trim()).join("\n\n");
+    const extraFor = (character?: string | null) =>
+      [session.systemExtra, chatMemoryText(session, character), chatPluginText(session.userName), advanced ? agentPlusPrompt(tasks) : ""].filter((x) => x.trim()).join("\n\n");
     const runTool = async (tool: ToolManifest, args: unknown, call: ToolCall): Promise<{ content: string; error?: boolean }> => {
       if (isAgentTool(tool.name)) {
         const a = (args ?? {}) as Record<string, unknown>;
@@ -111,7 +113,7 @@ export async function sendChat(
 
     const members = groupMembers(session);
     if (!isGroup(session)) {
-      const system = buildSystemPrompt({ card: session.card, userName: session.userName, extra: extraFor(), agent: tools.length > 0, avatar: chatAvatarInstructions(session.card) });
+      const system = buildSystemPrompt({ card: session.card, userName: session.userName, extra: extraFor(session.card?.name), agent: tools.length > 0, avatar: chatAvatarInstructions(session.card) });
       return runOne(system, cleanHistory, (p, s) => onUpdate(p, s, session.card?.id));
     }
 
@@ -119,7 +121,7 @@ export async function sendChat(
     const order = speakers ?? pickSpeakers(members, session.turnMode ?? "roundRobin", session.messages, lastUser?.content ?? "");
     const all: ChatMessage[] = [];
     for (const speaker of order) {
-      const system = groupSystemPrompt({ speaker, members, userName: session.userName, extra: extraFor(), agent: tools.length > 0, avatar: chatAvatarInstructions(speaker) });
+      const system = groupSystemPrompt({ speaker, members, userName: session.userName, extra: extraFor(speaker.name), agent: tools.length > 0, avatar: chatAvatarInstructions(speaker) });
       const history = groupHistoryFor(speaker.id, [...cleanHistory, ...all], session.userName, members[0]?.id);
       const tag = (ms: ChatMessage[]) => ms.map((m) => ({ ...m, speakerId: speaker.id, speakerName: speaker.name }));
       const produced = await runOne(system, history, (p, streaming) => onUpdate([...all, ...tag(p)], streaming, speaker.id));

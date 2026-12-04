@@ -5,12 +5,13 @@
 import { expandPluginCommand } from "../plugins/store";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, FlatList, Image, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { RichText } from "../components/RichText";
 import { confirmDestructive, errorMessage } from "../components/confirm";
 import { Button, Card, Field, Heading, Label, Muted, Segmented, styles, Toggle } from "../components/ui";
 import { bundledExamples, chatCommandTools, type ConfirmTool, chats, installExample, runChatToolCommand, sendChat } from "../chat/controller";
 import { ToolChoicePicker } from "../components/ToolChoicePicker";
+import { extractChatMemory, useChatMemory } from "../chat/memoryStore";
 import { openPanel } from "../navigation";
 import { cardGreeting, dropDanglingToolCalls } from "../chat/prompt";
 import { useTools } from "../chat/toolStore";
@@ -23,6 +24,7 @@ import { speak } from "../voice/service";
 import { spriteFor, useAvatar, useSprites } from "../vn/library";
 import { liveExpression } from "../avatar/expression";
 import { Avatar2D } from "../avatar/AvatarStage";
+import { useVrm } from "../avatar/vrm/library";
 import { useAvatarLive } from "../avatar/useAvatarLive";
 import { pickCharacterCard } from "../game/cardImport";
 import { useGameExtras, useRuntime } from "../game/store";
@@ -183,6 +185,7 @@ function ChatList({ onOpen }: { onOpen: (s: ChatSession) => void }) {
     <ScrollView contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(12) }} keyboardShouldPersistTaps="handled">
       <Heading>{t("chatMode.title")}</Heading>
       <Muted>{t("chatMode.hint", { backend: t(BACKEND_LABEL[useSettings.getState().activeBackend]) })}</Muted>
+      <Button title={`🧠 ${t("chatMemory.open")}`} variant="secondary" onPress={() => openPanel("chatMemory")} />
       <NewChat onCreated={onOpen} />
       {list.length === 0 && <Muted>{t("chatMode.empty")}</Muted>}
       {list.map((m) => (
@@ -318,15 +321,107 @@ function MessageView({ message, results, userName, session }: { message: ChatMes
   );
 }
 
+/**
+ * v0.6.1 companion mode: full-screen live avatar (3D when the character has a .vrm) with
+ * subtitles and the input, like a voice companion. Uses the chat's memory as usual.
+ */
+function Companion({
+  speaker,
+  raw,
+  streaming,
+  messageKey,
+  running,
+  onSend,
+  onStop,
+  onClose,
+}: {
+  speaker: CharacterCard;
+  raw: string;
+  streaming: boolean;
+  messageKey: string;
+  running: boolean;
+  onSend: (text: string) => void;
+  onStop: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const live = useAvatarLive({ raw, name: speaker.name, streaming, messageKey });
+  const uri = live.uri ?? speaker.avatar ?? null;
+  const vrm = useVrm(speaker.name, speaker.vrm);
+  const [full, setFull] = useState(false);
+  const [input, setInput] = useState("");
+  const lang = i18n.language.startsWith("es") ? "es" : "en";
+  const visible = liveExpression(raw, speaker.name, true).text.slice(-600);
+  return (
+    <Modal visible animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <View style={{ flexDirection: "row", alignItems: "center", padding: spacing(2), gap: 12 }}>
+          <Pressable onPress={onClose} hitSlop={10}>
+            <Text style={{ color: colors.gold, fontSize: 16 }}>‹ {t("companion.close")}</Text>
+          </Pressable>
+          <Text style={[styles.text, { flex: 1, fontWeight: "700" }]} numberOfLines={1}>
+            {speaker.name}
+          </Text>
+          {vrm ? (
+            <Pressable onPress={() => setFull(!full)} hitSlop={10}>
+              <Text style={{ color: colors.gold }}>{full ? t("companion.bust") : t("companion.fullBody")}</Text>
+            </Pressable>
+          ) : null}
+          <Pressable onPress={() => speak(raw, lang).catch(() => undefined)} hitSlop={10}>
+            <Text style={{ color: colors.gold, fontSize: 18 }}>🔊</Text>
+          </Pressable>
+        </View>
+        <View style={{ flex: 1 }}>
+          {uri || vrm ? (
+            <Avatar2D vrmUri={vrm} fullBody={full} uri={uri} blinkUri={live.blinkUri} expression={live.expression} gesture={live.gesture} talking={live.talking} motion={live.motion} style={{ flex: 1 }} />
+          ) : (
+            <Muted>{t("companion.noAvatar")}</Muted>
+          )}
+        </View>
+        {visible ? (
+          <ScrollView style={{ maxHeight: 160, backgroundColor: colors.panel }} contentContainerStyle={{ padding: spacing(3) }}>
+            <RichText text={visible} />
+          </ScrollView>
+        ) : null}
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", padding: spacing(3), backgroundColor: colors.panel }}>
+          <DictationButton lang={lang} onText={(x) => setInput((c) => (c ? `${c} ${x}` : x))} />
+          <TextInput
+            value={input}
+            onChangeText={setInput}
+            placeholder={t("chatMode.placeholder")}
+            placeholderTextColor={colors.muted}
+            multiline
+            style={[styles.input, { flex: 1, maxHeight: 100 }]}
+          />
+          {running ? (
+            <Button title={t("chat.stop")} variant="ghost" onPress={onStop} />
+          ) : (
+            <Button
+              title={t("chat.send")}
+              disabled={!input.trim()}
+              onPress={() => {
+                const text = input.trim();
+                setInput("");
+                onSend(text);
+              }}
+            />
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 /** v0.5.1: live avatar at the top of the chat (expression + gestures driven by the model). */
 function LiveHeader({ speaker, raw, streaming, messageKey, open, onToggle }: { speaker: CharacterCard; raw: string; streaming: boolean; messageKey: string; open: boolean; onToggle: () => void }) {
   const show = useSettings((s) => s.vn.avatarsInChat);
   const live = useAvatarLive({ raw, name: speaker.name, streaming, messageKey });
   const uri = live.uri ?? speaker.avatar ?? null;
-  if (!show || !uri) return null;
+  const vrm = useVrm(speaker.name, speaker.vrm);
+  if (!show || (!uri && !vrm)) return null;
   return (
     <Pressable onPress={onToggle} style={{ alignItems: "center", backgroundColor: colors.panel, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-      <Avatar2D uri={uri} blinkUri={live.blinkUri} expression={live.expression} gesture={live.gesture} talking={live.talking} motion={live.motion} style={{ width: "100%", height: open ? 170 : 56 }} />
+      <Avatar2D vrmUri={vrm} uri={uri} blinkUri={live.blinkUri} expression={live.expression} gesture={live.gesture} talking={live.talking} motion={live.motion} style={{ width: "100%", height: open ? 170 : 56 }} />
     </Pressable>
   );
 }
@@ -341,13 +436,23 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [companion, setCompanion] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const liveRef = useRef<ChatMessage[]>([]);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const gameBusy = useRuntime((s) => s.busy);
   const enabledCount = useTools((s) => s.tools.filter((x) => x.enabled).length);
-  // Leaving the chat stops a reply in progress (what was produced is still saved).
-  useEffect(() => () => controller.current?.abort(), []);
+  // Leaving the chat stops a reply in progress (what was produced is still saved), and
+  // v0.6.1: remembers what is left of the chat (end-of-chat extraction).
+  const latest = useRef(session);
+  latest.current = session;
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      extractChatMemory(latest.current, true).catch(() => undefined);
+    },
+    [],
+  );
 
   const persist = async (s: ChatSession) => {
     setSession(s);
@@ -407,7 +512,10 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
           setSession((s) => ({ ...s, tasks }));
         },
       );
-      await persist({ ...base, tasks: latestTasks, messages: [...base.messages, ...produced] });
+      const saved = { ...base, tasks: latestTasks, messages: [...base.messages, ...produced] };
+      await persist(saved);
+      // v0.6.1: long-term memory, every N messages (in the background).
+      extractChatMemory(saved).catch(() => undefined);
       const voice = useSettings.getState().voice;
       const lastReply = [...produced].reverse().find((m) => m.role === "assistant" && !m.toolCalls?.length && m.content);
       if (voice.autoRead && voice.tts !== "off" && lastReply) {
@@ -454,10 +562,27 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
         <Text style={[styles.text, { flex: 1, fontWeight: "700" }]} numberOfLines={1}>
           {session.name}
         </Text>
+        {headSpeaker ? (
+          <Pressable onPress={() => setCompanion(true)} hitSlop={10}>
+            <Text style={{ color: colors.gold, fontSize: 14 }}>✦ {t("companion.open")}</Text>
+          </Pressable>
+        ) : null}
         <Pressable onPress={() => setShowSettings(!showSettings)} hitSlop={10}>
           <Text style={{ color: colors.gold, fontSize: 18 }}>⚙</Text>
         </Pressable>
       </View>
+      {companion && headSpeaker ? (
+        <Companion
+          speaker={headSpeaker}
+          raw={streaming || lastReply?.content || ""}
+          streaming={!!streaming}
+          messageKey={streaming ? `stream:${session.messages.length}:${headSpeaker.id}` : (lastReply?.id ?? "none")}
+          running={running}
+          onSend={(text) => send(text)}
+          onStop={() => controller.current?.abort()}
+          onClose={() => setCompanion(false)}
+        />
+      ) : null}
       {headSpeaker ? (
         <LiveHeader
           speaker={headSpeaker}
@@ -483,6 +608,20 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
             </>
           )}
           <Muted>{session.agent ? t("chatMode.agentHint", { count: enabledCount }) : t("chatMode.agentOff")}</Muted>
+          <Toggle label={t("chatMemory.noMemory")} value={session.noMemory === true} onChange={(noMemory) => persist({ ...session, noMemory })} />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            <Button
+              title={t("chatMemory.rememberNow")}
+              variant="ghost"
+              disabled={running || session.noMemory === true}
+              onPress={async () => {
+                const added = await extractChatMemory(session, true);
+                const err = useChatMemory.getState().lastError;
+                Alert.alert(t("chatMemory.title"), err ? `${t("common.error")}: ${err}` : t("chatMemory.added", { count: added }));
+              }}
+            />
+            <Button title={t("chatMemory.open")} variant="ghost" onPress={() => openPanel("chatMemory")} />
+          </View>
           {session.agent ? <ToolChoicePicker value={session.toolChoice} onChange={(toolChoice) => persist({ ...session, toolChoice })} tools={chatCommandTools(session)} /> : null}
           {session.agent ? <Toggle label={t("agentPlus.toggle")} value={session.advanced === true} onChange={(v) => persist({ ...session, advanced: v })} /> : null}
           {session.agent && session.advanced ? (

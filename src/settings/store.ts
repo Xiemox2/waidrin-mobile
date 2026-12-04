@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // App settings (backend configuration, languages). Secrets live in ./secrets.ts.
 
+import { DEFAULT_CHAT_MEMORY_SETTINGS } from "../chat/memory";
 import { type AppearanceSettings, DEFAULT_APPEARANCE } from "../theme";
 import { type BackupSettings, DEFAULT_BACKUP_SETTINGS } from "../game/backup";
 import { DEFAULT_DIRECTOR_SETTINGS, type DirectorSettings } from "../game/director";
@@ -50,8 +51,10 @@ export interface AvatarSettings {
   modelControl: boolean;
   /** Idle breathing / blinking, talking movement and gestures. */
   motion: boolean;
+  /** v0.6.1: use the 3D (VRM) avatar when the character has a .vrm. */
+  use3d?: boolean;
 }
-export const DEFAULT_AVATAR_SETTINGS: AvatarSettings = { modelControl: true, motion: true };
+export const DEFAULT_AVATAR_SETTINGS: AvatarSettings = { modelControl: true, motion: true, use3d: true };
 
 /** v0.5: LAN sync. */
 export interface SyncSettings {
@@ -166,6 +169,8 @@ export interface SettingsState {
   avatar: AvatarSettings;
   /** v0.6: Director Mode. */
   director: DirectorSettings;
+  /** v0.6.1: persistent Chat / Agent memory (user + per character). */
+  chatMemory: import("../chat/memory").ChatMemorySettings;
   /** v0.6: automatic backups. */
   backup: BackupSettings;
   /** v0.6: theme, accent, text size, fonts, VN layout. */
@@ -232,6 +237,7 @@ export const defaultSettings: Omit<SettingsState, "update"> = {
   vn: DEFAULT_VN_SETTINGS,
   avatar: DEFAULT_AVATAR_SETTINGS,
   director: DEFAULT_DIRECTOR_SETTINGS,
+  chatMemory: DEFAULT_CHAT_MEMORY_SETTINGS,
   backup: DEFAULT_BACKUP_SETTINGS,
   appearance: DEFAULT_APPEARANCE,
   sync: DEFAULT_SYNC_SETTINGS,
@@ -264,6 +270,7 @@ export const useSettings = create<SettingsState>()(
           vn: { ...current.vn, ...(p.vn ?? {}) },
           avatar: { ...current.avatar, ...(p.avatar ?? {}) },
           director: { ...current.director, ...(p.director ?? {}) },
+          chatMemory: { ...current.chatMemory, ...(p.chatMemory ?? {}) },
           backup: { ...current.backup, ...(p.backup ?? {}) },
           appearance: { ...current.appearance, ...(p.appearance ?? {}) },
           sync: { ...current.sync, ...(p.sync ?? {}) },

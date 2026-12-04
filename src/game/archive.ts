@@ -34,6 +34,8 @@ export interface ImportedGame {
   /** v0.5: the game's vector memory (null if absent, off in the options or from v0.4). */
   vectorStore: VectorStore | null;
   info: Record<string, unknown>;
+  /** v0.6.1: Chat / Agent long-term memory carried with the game (merged on import). */
+  chatMemory?: unknown;
 }
 
 const json = (v: unknown) => strToU8(JSON.stringify(v, null, 1));
@@ -45,6 +47,8 @@ export function exportGameZip(opts: {
   appVersion: string;
   /** v0.5: the game's vector memory (vectors.json). */
   vectorStore?: VectorStore | null;
+  /** v0.6.1: Chat / Agent long-term memory (chat-memory.json). */
+  chatMemory?: unknown;
 }): Uint8Array {
   const { engine, extras } = opts.data;
   const { events, actions, characters, protagonist, apiKey: _key, ...state } = engine;
@@ -77,6 +81,7 @@ export function exportGameZip(opts: {
     "branches.json": json(timeline ?? null),
     // v0.6: Director Mode plan (private notes; travel with the game and LAN sync).
     "director.json": json(director ?? null),
+    ...(opts.chatMemory ? { "chat-memory.json": json(opts.chatMemory) } : {}),
     "images/index.json": json(images ?? []),
   };
   for (const img of opts.images) files[`images/${img.file}`] = img.bytes;
@@ -176,6 +181,7 @@ export function importGameZip(bytes: Uint8Array, options: ImportOptions = DEFAUL
     images,
     vectorStore: vectorStore && vectorStore.chunks.length > 0 ? vectorStore : null,
     info,
+    chatMemory: readJson<unknown>(files, "chat-memory.json", false) ?? null,
   };
 }
 

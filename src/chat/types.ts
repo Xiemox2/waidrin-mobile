@@ -32,6 +32,8 @@ export interface ChatSession {
   version: 1;
   /** v0.6.1: "auto" (default), "required" or { name } — see chat/toolCommands.ts. */
   toolChoice?: import("./toolCommands").ToolChoice;
+  /** v0.6.1: "don't remember this chat" (no facts are extracted from it). */
+  noMemory?: boolean;
   id: string;
   name: string;
   /** Snapshot of the card the chat is with (null = plain assistant). */

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // "My games": save slots + autosave of the current game (engine state + extras).
 
+import { mergeImportedChatMemory, useChatMemory } from "../chat/memoryStore";
+import { foldKey } from "../chat/memory";
 import { abort, getState, initialState, reset, useStateStore } from "@waidrin/engine";
 import Constants from "expo-constants";
 import { defaultToolsOn } from "../chat/toolsGate";
@@ -241,6 +243,18 @@ async function ensureExportDir(): Promise<string> {
   return perm.directoryUri;
 }
 
+/**
+ * v0.6.1: the Chat / Agent memory that travels with a game: the user memory and the
+ * memory of the characters whose cards are in the game (all characters if it has none).
+ */
+function chatMemoryForExport(data: SaveData): unknown {
+  const mem = useChatMemory.getState().data;
+  if (mem.user.length === 0 && Object.keys(mem.characters).length === 0) return null;
+  const names = new Set((data.extras.cards ?? []).map((c) => foldKey(c.name)));
+  const characters = names.size ? Object.fromEntries(Object.entries(mem.characters).filter(([k]) => names.has(k))) : mem.characters;
+  return { ...mem, characters };
+}
+
 /** The game ZIP (same format as Export; used by Export and by LAN sync). */
 export async function gameZip(id: string): Promise<{ zip: Uint8Array; meta: SaveMeta }> {
   if (id === useRuntime.getState().currentSaveId) await flush();
@@ -253,6 +267,7 @@ export async function gameZip(id: string): Promise<{ zip: Uint8Array; meta: Save
     images: await readImages(id, data),
     appVersion: Constants.expoConfig?.version ?? "?",
     vectorStore: await loadVectorStore(id),
+    chatMemory: chatMemoryForExport(data),
   });
   return { zip, meta };
 }
@@ -331,6 +346,7 @@ async function writeIntoSlot(id: string, name: string, game: ImportedGame): Prom
 export async function storeSyncedGame(id: string, name: string, zip: Uint8Array, asCopy: boolean, copySuffix = ""): Promise<SaveMeta> {
   if (useRuntime.getState().busy) throw new Error(i18n.t("saves.busy"));
   const game = importGameZip(zip);
+  if (game.chatMemory) mergeImportedChatMemory(game.chatMemory);
   if (asCopy) {
     const meta = await saves.create(uniqueName(await saves.list(), `${name}${copySuffix}`), game.data);
     await writeImages(meta.id, game.images);
@@ -341,6 +357,7 @@ export async function storeSyncedGame(id: string, name: string, zip: Uint8Array,
 }
 
 export async function storeImportedGame(game: ImportedGame, choice: ConflictChoice | null): Promise<SaveMeta> {
+  if (game.chatMemory) mergeImportedChatMemory(game.chatMemory);
   const list = await saves.list();
   const conflict = choice ? findConflict(list, game) : undefined;
   if (conflict && (choice === "replace" || choice === "exportThenReplace")) {
