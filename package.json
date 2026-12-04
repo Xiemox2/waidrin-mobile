@@ -10,10 +10,13 @@
     "typecheck": "tsc --noEmit",
     "test:engine": "tsx packages/engine/test/flow.test.ts",
     "build:vrm": "node vrm-viewer/build.mjs",
-    "test:unit": "tsx tests/phase2.test.ts && tsx tests/phase3.test.ts && tsx tests/v04.test.ts && tsx tests/v041.test.ts && tsx tests/v05.test.ts && tsx tests/v051.test.ts && tsx tests/v06.test.ts && tsx tests/v061.test.ts",
-    "prebuild:android": "expo prebuild --platform android --no-install"
+    "test:unit": "tsx tests/phase2.test.ts && tsx tests/phase3.test.ts && tsx tests/v04.test.ts && tsx tests/v041.test.ts && tsx tests/v05.test.ts && tsx tests/v051.test.ts && tsx tests/v06.test.ts && tsx tests/v061.test.ts && tsx tests/v070.test.ts",
+    "prebuild:android": "expo prebuild --platform android --no-install",
+    "postinstall": "patch-package"
   },
   "dependencies": {
+    "@expo/vector-icons": "^15.1.1",
+    "@noble/hashes": "^1.8.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "async-mutex": "^0.5.0",
     "expo": "~55.0.32",
@@ -42,6 +45,7 @@
     "react-native-safe-area-context": "~5.6.2",
     "react-native-tcp-socket": "^6.4.3",
     "react-native-webview": "13.16.0",
+    "tweetnacl": "^1.0.3",
     "zod": "^3.25.76",
     "zustand": "^5.1.0"
   },

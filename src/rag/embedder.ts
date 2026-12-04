@@ -4,6 +4,7 @@
 // The on-device context goes through the device gate (gate.ts), so it waits while an
 // image app has the RAM, and is freed after use when "unloadAfterUse" is on.
 
+import { smokeTestDone } from "../engine/session";
 import { fetch as expoFetch } from "expo/fetch";
 import { enterDevice } from "../backends/device/gate";
 import { getSecret } from "../settings/secrets";
@@ -21,6 +22,7 @@ async function deviceContext(s: RagSettings) {
   await unloadEmbeddings();
   if (!s.modelPath) throw new Error("No embeddings model selected (☰ → Vector memory / tools)");
   const llama = require("llama.rn");
+  await smokeTestDone(); // v0.7.0 engine check first
   ctx = await llama.initLlama({ model: s.modelPath, embedding: true, n_ctx: s.contextLength, n_batch: s.contextLength, n_ubatch: s.contextLength, n_gpu_layers: s.gpuLayers, use_mlock: false });
   ctxKey = key;
   return ctx;

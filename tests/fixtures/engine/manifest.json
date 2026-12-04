@@ -1,0 +1,60 @@
+{
+ "format": "waidrin-engine",
+ "formatVersion": 1,
+ "build": "b10256",
+ "llamaCppCommit": "6c8dcaa",
+ "llamaRn": "0.12.9",
+ "reactNative": "0.83.10",
+ "appVersion": "0.6.1",
+ "createdAt": "2026-12-04T20:36:58.297Z",
+ "variants": {
+  "v8": {
+   "files": [
+    {
+     "name": "librnllama_jni_v8.so",
+     "sha256": "acedcfff18291a3f12db16fc7dc424a609ad9394181edabc8c578e7265649507",
+     "size": 21
+    },
+    {
+     "name": "librnllama_v8.so",
+     "sha256": "6e16c9e24854ca33301b17c06dbdca622a532f7b8d897e0fa03b0d9d621d7447",
+     "size": 17
+    },
+    {
+     "name": "librnllama.so",
+     "sha256": "90b224602e63a7b5db5c25ad4ab8def02ba5c39162ac5a5a3719381558553fbd",
+     "size": 14
+    }
+   ]
+  },
+  "v8_2_dotprod_i8mm_hexagon_opencl": {
+   "files": [
+    {
+     "name": "librnllama_jni_v8_2_dotprod_i8mm_hexagon_opencl.so",
+     "sha256": "f4e753f4c3ecc614cec87136a443b8cc8df245532e3159f18a0b7b85d4e4e60b",
+     "size": 51
+    },
+    {
+     "name": "librnllama_v8_2_dotprod_i8mm_hexagon_opencl.so",
+     "sha256": "631505d6bb52d842a3dd7d029f0587de9370233d39a4d3bc73bc34f251043bfd",
+     "size": 47
+    },
+    {
+     "name": "librnllama.so",
+     "sha256": "90b224602e63a7b5db5c25ad4ab8def02ba5c39162ac5a5a3719381558553fbd",
+     "size": 14
+    },
+    {
+     "name": "libggml-htp-v81.so",
+     "sha256": "66f9c710fbb6faa660a77ebdc0bed91d6de34aa459252b5fd86053cc98dfc8e6",
+     "size": 19
+    }
+   ]
+  }
+ },
+ "smokeModel": {
+  "name": "stories260K.gguf",
+  "sha256": "bfe344e48d1f7e9f66166d0bd08e6665385b731c027d4d95bcd490132bd82d57",
+  "size": 17
+ }
+}

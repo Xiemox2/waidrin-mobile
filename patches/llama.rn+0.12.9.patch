@@ -1,0 +1,175 @@
+diff --git a/node_modules/llama.rn/android/src/main/java/com/rnllama/RNLlama.java b/node_modules/llama.rn/android/src/main/java/com/rnllama/RNLlama.java
+index 76c65ee..7e17cba 100644
+--- a/node_modules/llama.rn/android/src/main/java/com/rnllama/RNLlama.java
++++ b/node_modules/llama.rn/android/src/main/java/com/rnllama/RNLlama.java
+@@ -196,6 +196,15 @@ public class RNLlama {
+     try {
+       boolean jniLoaded = false;
+       String loadedLib = "";
++      // Waidrin patch: prefer a downloaded, verified engine (see WaidrinEngine.java).
++      if (isArm64V8a()) {
++        String waidrinLib = WaidrinEngine.tryLoad(context, hasDotProd, hasI8mm, hasFp16, hasHexagon && hasAdreno);
++        if (waidrinLib != null) {
++          nativeSetLoadedLibrary(waidrinLib);
++          libsLoaded = true;
++          return true;
++        }
++      }
+       if (isArm64V8a()) {
+         if (hasDotProd && hasI8mm && hasHexagon && hasAdreno) {
+           if (tryLoadLibrary("rnllama_jni_v8_2_dotprod_i8mm_hexagon_opencl")) {
+@@ -258,6 +267,7 @@ public class RNLlama {
+ 
+       System.loadLibrary("rnllama");
+       nativeSetLoadedLibrary(loadedLib);
++      WaidrinEngine.noteBundled(context, loadedLib); // Waidrin patch
+       libsLoaded = true;
+       return true;
+     } catch (UnsatisfiedLinkError e) {
+diff --git a/node_modules/llama.rn/android/src/main/java/com/rnllama/WaidrinEngine.java b/node_modules/llama.rn/android/src/main/java/com/rnllama/WaidrinEngine.java
+new file mode 100644
+index 0000000..25583b8
+--- /dev/null
++++ b/node_modules/llama.rn/android/src/main/java/com/rnllama/WaidrinEngine.java
+@@ -0,0 +1,141 @@
++// Waidrin Mobile patch (applied with patch-package, see patches/llama.rn+0.12.9.patch).
++// Lets the app load an updated llama.rn/llama.cpp engine that was downloaded and verified
++// into <filesDir>/engines/<build>/, with automatic rollback when that engine crashes the app.
++// State files in <filesDir>/engines/ (written here and by src/engine/ in JS):
++//   active.txt   build to load (missing = bundled engine)
++//   good.txt     last build that passed the smoke test (never rolled back automatically)
++//   broken.txt   builds that crashed or failed (one per line; never loaded again)
++//   loading.txt  "this unverified build is being loaded/tested"; if it still exists on the
++//                next start, the previous run crashed -> roll back
++//   rollback.txt reason of the last automatic rollback (the app shows it, then deletes it)
++//   loaded.txt   what this process actually loaded: "<build|bundled>\n<variant>"
++package com.rnllama;
++
++import android.content.Context;
++import android.util.Log;
++
++import java.io.File;
++import java.io.FileOutputStream;
++import java.nio.charset.StandardCharsets;
++import java.io.FileInputStream;
++import java.io.ByteArrayOutputStream;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.List;
++
++final class WaidrinEngine {
++  private static final String TAG = "WaidrinEngine";
++
++  private WaidrinEngine() {}
++
++  static File root(Context ctx) {
++    return new File(ctx.getFilesDir(), "engines");
++  }
++
++  private static String read(File f) {
++    try {
++      if (!f.exists()) return "";
++      try (FileInputStream in = new FileInputStream(f)) {
++        ByteArrayOutputStream buf = new ByteArrayOutputStream();
++        byte[] b = new byte[1024];
++        int n;
++        while ((n = in.read(b)) != -1) buf.write(b, 0, n);
++        return new String(buf.toByteArray(), StandardCharsets.UTF_8).trim();
++      }
++    } catch (Throwable t) {
++      return "";
++    }
++  }
++
++  private static void write(File f, String text) {
++    try {
++      f.getParentFile().mkdirs();
++      try (FileOutputStream out = new FileOutputStream(f)) {
++        out.write(text.getBytes(StandardCharsets.UTF_8));
++        out.flush();
++        out.getFD().sync(); // must survive a native crash a few ms later
++      }
++    } catch (Throwable t) {
++      Log.w(TAG, "write " + f, t);
++    }
++  }
++
++  private static void markBroken(File root, String build, String reason) {
++    List<String> broken = new ArrayList<>(Arrays.asList(read(new File(root, "broken.txt")).split("\n")));
++    if (!broken.contains(build)) broken.add(build);
++    write(new File(root, "broken.txt"), String.join("\n", broken).trim());
++    write(new File(root, "rollback.txt"), build + "\n" + reason);
++    if (build.equals(read(new File(root, "active.txt")))) {
++      // Fall back to the last good build, else to the bundled engine.
++      String good = read(new File(root, "good.txt"));
++      if (!good.isEmpty() && !good.equals(build) && !broken.contains(good)) write(new File(root, "active.txt"), good);
++      else new File(root, "active.txt").delete();
++    }
++  }
++
++  static void noteBundled(Context ctx, String variant) {
++    write(new File(root(ctx), "loaded.txt"), "bundled\n" + variant);
++  }
++
++  /**
++   * Loads the active downloaded engine. Returns the JNI library name, or null to use the
++   * bundled engine. Throws only when a downloaded core was already mapped into the process
++   * (falling back in-process would mix two engines); the next start will use the bundled one.
++   */
++  static String tryLoad(Context ctx, boolean dotprod, boolean i8mm, boolean fp16, boolean hexagonOpenCl) {
++    File root = root(ctx);
++    File loading = new File(root, "loading.txt");
++    String crashed = read(loading);
++    if (!crashed.isEmpty()) {
++      Log.w(TAG, "Engine " + crashed + " did not finish its check last time; rolling back");
++      markBroken(root, crashed, "crash");
++      loading.delete();
++    }
++    String active = read(new File(root, "active.txt"));
++    List<String> broken = Arrays.asList(read(new File(root, "broken.txt")).split("\n"));
++    if (active.isEmpty() || broken.contains(active)) return null; // bundled engine
++    File dir = new File(root, active);
++    List<String> order = new ArrayList<>();
++    if (dotprod && i8mm && hexagonOpenCl) order.add("v8_2_dotprod_i8mm_hexagon_opencl");
++    if (dotprod && i8mm) order.add("v8_2_dotprod_i8mm");
++    if (dotprod) order.add("v8_2_dotprod");
++    if (i8mm) order.add("v8_2_i8mm");
++    if (fp16) order.add("v8_2");
++    order.add("v8");
++    String variant = null;
++    for (String v : order) {
++      if (new File(dir, "librnllama_" + v + ".so").exists() && new File(dir, "librnllama_jni_" + v + ".so").exists()) {
++        variant = v;
++        break;
++      }
++    }
++    if (variant == null) {
++      markBroken(root, active, "missing-files");
++      return null;
++    }
++    boolean verified = active.equals(read(new File(root, "good.txt")));
++    if (!verified) write(loading, active);
++    boolean coreLoaded = false;
++    try {
++      if (variant.contains("hexagon") && new File(dir, "libggml-htp-v81.so").exists()) {
++        android.system.Os.setenv("ADSP_LIBRARY_PATH", dir.getAbsolutePath(), true);
++      }
++      // Core first, by absolute path: the wrapper's DT_NEEDED soname then resolves to it.
++      System.load(new File(dir, "librnllama_" + variant + ".so").getAbsolutePath());
++      coreLoaded = true;
++      System.load(new File(dir, "librnllama_jni_" + variant + ".so").getAbsolutePath());
++      File generic = new File(dir, "librnllama.so");
++      if (generic.exists()) System.load(generic.getAbsolutePath());
++      else System.loadLibrary("rnllama");
++      write(new File(root, "loaded.txt"), active + "\n" + variant);
++      Log.i(TAG, "Loaded engine " + active + " (" + variant + ")" + (verified ? "" : " - pending check"));
++      return "rnllama_jni_" + variant;
++    } catch (Throwable t) {
++      Log.e(TAG, "Failed to load engine " + active, t);
++      loading.delete();
++      markBroken(root, active, "load-error: " + t.getClass().getSimpleName());
++      if (coreLoaded) throw new UnsatisfiedLinkError("Waidrin engine " + active + " failed to load; restart to use the bundled engine");
++      return null;
++    }
++  }
++}

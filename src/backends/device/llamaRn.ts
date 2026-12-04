@@ -16,6 +16,7 @@
 import { BackendAbortError, BaseBackend, type GenerationRequest, type StructuredOutputMode } from "@waidrin/engine";
 import { llamaRnSamplerParams } from "../../settings/samplers";
 import { type DeviceBackendConfig, NEUTRAL_SAMPLERS } from "../../settings/store";
+import { markEngineLoaded, smokeTestDone } from "../../engine/session";
 import { enterDevice } from "./gate";
 import type { DeviceModelInfo, OnDeviceBackend, OnDeviceRuntime, RuntimeInfo } from "./types";
 
@@ -124,7 +125,9 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
       if ((config.nCpuMoe ?? 0) > 0) params.n_cpu_moe = config.nCpuMoe;
       params.use_mmap = config.useMmap ?? true;
 
+      await smokeTestDone(); // v0.7.0: never load the engine before its startup check finished
       this.context = await llama.initLlama(params, onProgress);
+      markEngineLoaded();
       this.loadedKey = key;
       this.loraKey = "";
       this.info = readModelInfo(this.context);

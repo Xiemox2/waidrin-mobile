@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Runs in its own process so it survives the main process being killed (ProcessPhoenix pattern). -->
+    <activity
+      android:name="expo.modules.waidrinrestart.RestartActivity"
+      android:process=":waidrin_restart"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+  </application>
+</manifest>

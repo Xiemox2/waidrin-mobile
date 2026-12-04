@@ -1,0 +1,8 @@
+{
+  "name": "waidrin-restart",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Expo module: restarts the app process (needed to switch the native llama.cpp engine).",
+  "main": "index.ts",
+  "license": "AGPL-3.0-or-later"
+}
