@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, ScrollView, Text, TextInput, View } from "react-native";
+import { BackupCard } from "../components/BackupCard";
 import { confirmDestructive, errorMessage } from "../components/confirm";
 import { Button, Card, Field, Heading, Muted, styles, Toggle } from "../components/ui";
 import { type ConflictChoice, DEFAULT_IMPORT_OPTIONS, type ImportedGame, type ImportOptions } from "../game/archive";
@@ -221,6 +222,7 @@ export default function Saves({ onOpened }: { onOpened: () => void }) {
           </Card>
         );
       })}
+      <BackupCard />
     </ScrollView>
   );
 }
