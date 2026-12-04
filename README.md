@@ -5,7 +5,7 @@ Hecho con React Native + Expo. En español y en inglés desde el inicio.
 
 > Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
-Estado: **v0.5.0** (Fase 4: memoria vectorial, World Info avanzado, novela visual, editor de cards y sincronización LAN), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
+Estado: **v0.5.1** (v0.5.0 = Fase 4: memoria vectorial, World Info avanzado, novela visual, editor de cards y sincronización LAN; v0.5.1 = avatar controlado por el modelo y herramientas con advertencia), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
 
 [English below](#english)
 
@@ -37,6 +37,24 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 - **Embebido:** llama.cpp corre dentro de la app. Un *registro de runtimes* (`src/backends/device/registry.ts`) permite agregar otros después (otra compilación de llama.cpp, QNN/Hexagon, etc.).
 
 **llama.cpp actualizable:** la versión de llama.cpp es la que trae el paquete `llama.rn`. Para actualizarla se cambia la versión en `package.json` y GitHub Actions compila un APK nuevo. La versión exacta se ve en *Ajustes → Motor de IA → En el teléfono*.
+
+## v0.5.1: avatar controlado por el modelo y herramientas con advertencia
+
+### Avatar en tiempo real (☰ → Novela visual → Avatar controlado por el modelo)
+- El modelo escribe etiquetas ocultas en su texto; la app las lee **mientras llega el texto** (también si una etiqueta llega partida entre dos trozos) y las quita de lo que ves. Formato:
+  - `[expr:happy]` cambia la expresión del personaje que habla; `[expr:Borin=angry]` la de un personaje con nombre.
+  - `[anim:nod]` lanza un gesto en el que habla; `[anim:Borin=jump]` en uno con nombre. Gestos: `nod` (asentir), `shake` (negar), `jump`, `tremble`, `bow`, `lean`.
+  - La clave no distingue mayúsculas, vale `:` o `=`, y un nombre desconocido se ignora (la etiqueta igualmente se oculta).
+- Al modelo se le dice qué expresiones ofrece el pack de sprites de cada personaje. Sin etiquetas, se usa el clasificador por palabras clave. Se puede desactivar (entonces no se añade nada al prompt), y las animaciones se pueden apagar aparte.
+- Animación 2D sobre el sprite (Animated nativo): fundido entre expresiones, respiración, «hablar» mientras llega el texto, parpadeo (solo con un sprite `blink`/`eyes_closed`) y los gestos. Funciona en la novela visual y en Chat / Agente (avatar arriba, y la expresión del mensaje en su avatar pequeño).
+- `src/avatar/renderer.ts` define la interfaz `AvatarRenderer` para añadir en el futuro Live2D / 3D; **no está implementado**.
+
+### Herramientas con advertencia
+- Se eligen **al crear** la partida (primera pantalla del asistente) o el chat Chat / Agente, con un valor por defecto en Ajustes. Activarlas pide confirmar una advertencia (código y red de las herramientas importadas, solo las de confianza, peticiones extra al modelo en cada turno). Desactivarlas es inmediato.
+- Una partida ya creada se puede cambiar en ☰ → Memoria vectorial / herramientas, siempre con la misma advertencia. Partidas antiguas, importadas o sincronizadas: desactivadas.
+
+### Límites honestos de la v0.5.1
+- Nada se probó en un teléfono (comprobación de tipos, `tests/v051.test.ts` y la compilación en CI). El parpadeo es un fotograma de ojos cerrados, no una animación de párpados.
 
 ## v0.5.0: Fase 4
 
@@ -244,6 +262,7 @@ tests/phase2.test.ts  pruebas unitarias de memoria, lorebook, cards, partidas y 
 tests/phase3.test.ts  pruebas de cards en lote, manifiestos de herramientas, agente (servidor falso) y chats
 tests/v04.test.ts     pruebas de la Fase 3: ZIP, ramas, chats de grupo, ajustes/punto rojo, imágenes y voz
 tests/v041.test.ts    pruebas de la orquestación con Local Dream / Nightmare (simulaciones) y del backend de Nightmare
+tests/v051.test.ts    pruebas de la v0.5.1: etiquetas del avatar en streaming y puerta de las herramientas
 tests/v05.test.ts     pruebas de la Fase 4: World Info, RAG, herramientas, novela visual, exportar cards y protocolo de sincronización
   i18n/               es.ts, en.ts
   settings/           ajustes (AsyncStorage) y claves (SecureStore)
@@ -292,6 +311,11 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 - The API key is stored in `expo-secure-store`.
 - ES/EN UI, using Spanish when the device language is Spanish, plus a separate story-language setting.
 - A GitHub Actions workflow that builds a release APK with `expo prebuild` + `gradlew assembleRelease`, without EAS.
+
+**v0.5.1 adds:**
+- **Avatar driven by the model in real time**: the model writes hidden inline tags (`[expr:happy]`, `[expr:Name=angry]`, `[anim:nod]`, `[anim:Name=jump]`; gestures nod, shake, jump, tremble, bow, lean). They are parsed while streaming (tags split across chunks work), hidden from the text, and change the expression / play the gesture at once. 2D animation with RN's native Animated: expression crossfade, idle breathing, a talking bob while text streams, blinking (only if the pack has a `blink` / `eyes_closed` sprite) and gestures. The system prompt lists the expressions the sprite pack offers; with no tags the keyword classifier is used. Works in Visual Novel mode and in Chat/Agent (live header avatar + per-message expression). Can be turned off (nothing is added to the prompt). An `AvatarRenderer` interface is ready for Live2D/3D (not implemented).
+- **Tools gated at creation, with a warning**: the "tools in game mode" and the Chat/Agent agent switches are chosen when the game/chat is created (plus a default in Settings). Turning them on always shows a warning (imported tools can run code and use the network; trust only what you install; extra model requests every turn) that must be confirmed; off is immediate. In an existing game the switch stays in ☰ → Vector memory / tools, with the same warning. Old, imported and synced games start with tools off.
+- **Honest limits:** untested on a phone (typecheck, `tests/v051.test.ts`, CI build); blinking is a closed-eyes frame, not eyelid animation.
 
 **v0.5.0 (Phase 4) adds:**
 - **Vector memory / RAG** (☰ → Vector memory / tools): story chunks (per scene), lorebook and Macro memory are embedded; before each turn the most similar earlier moments are added to the prompt within a token budget, alongside the 3 memory layers. Embeddings run **on the phone** with llama.rn (a separate `embedding: true` context, optionally unloaded after each use and always released before Local Dream / Nightmare are opened) or through a **`/v1/embeddings`** server. Suggested downloads: multilingual-e5-small Q8_0 (132 MB), nomic-embed-text v1.5 Q4_K_M (84 MB), bge-m3 Q4_K_M (438 MB), or import a `.gguf`. Incremental per-game index in `vectors/<id>.json`, exported as `vectors.json` in the ZIP.

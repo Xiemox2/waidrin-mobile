@@ -2,6 +2,25 @@
 
 Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
+## v0.5.1 — avatar controlado por el modelo y herramientas con advertencia
+
+### Nuevo
+- **Avatar controlado por el modelo en tiempo real**: el modelo escribe etiquetas ocultas dentro de su texto, por ejemplo `[expr:happy]`, `[expr:Nombre=angry]`, `[anim:nod]`, `[anim:Nombre=jump]`. La app las lee mientras llega el texto (también si una etiqueta llega partida entre dos trozos), las oculta del texto visible y cambia la expresión o lanza el gesto al instante. Gestos: `nod`, `shake`, `jump`, `tremble`, `bow`, `lean`.
+- **Animación 2D** sobre el sprite (Animated nativo de React Native): fundido suave entre expresiones, respiración en reposo, movimiento de «hablar» mientras llega el texto, parpadeo (solo si el pack tiene un sprite `blink` / `eyes_closed`) y los gestos.
+- Se le dice al modelo qué expresiones ofrece el pack de sprites de cada personaje (novela visual: los personajes del lugar; Chat / Agente: el personaje del chat). Si el modelo no escribe etiquetas, se usa el clasificador por palabras clave de siempre.
+- **Novela visual**: la página sigue al texto mientras se escribe; los gestos se reproducen al mostrarse la página. **Chat / Agente**: avatar animado arriba (toca para plegarlo) y la expresión del mensaje en su avatar pequeño.
+- Opción para desactivarlo (☰ → Novela visual → Avatar controlado por el modelo): sin etiquetas en el prompt, solo el clasificador. Otra opción apaga las animaciones.
+- Interfaz `AvatarRenderer` (`src/avatar/renderer.ts`) lista para Live2D / 3D en el futuro; **no está implementado**.
+- Las etiquetas no se ven en el texto, ni se leen en voz alta, ni van a la memoria, a la búsqueda de historia, a la memoria vectorial ni al historial de los chats de grupo.
+
+### Cambiado
+- **Herramientas con advertencia, al crear**: el interruptor «herramientas en modo juego» y el del agente de Chat / Agente se eligen al crear la partida (primera pantalla del asistente) o el chat, con un valor por defecto en Ajustes. Activarlas muestra siempre una advertencia (las herramientas importadas pueden ejecutar código y hacer peticiones de red; instala solo las de confianza; cada turno hace peticiones extra al modelo) que hay que confirmar. Desactivarlas es inmediato.
+- En la partida ya creada, el cambio sigue disponible en ☰ → Memoria vectorial / herramientas, pero **siempre con la misma advertencia**. Las partidas de la v0.5.0, las importadas y las sincronizadas empiezan con las herramientas desactivadas; un valor por defecto activado sin pasar por la advertencia se desactiva.
+- Pruebas nuevas (`tests/v051.test.ts`): etiquetas en streaming (partidas en cualquier punto), páginas de la novela visual, instrucciones y puerta de las herramientas.
+
+### Límites
+- No probado en un teléfono: las animaciones y su fluidez son lo más delicado. El parpadeo es un fotograma «ojos cerrados» sobre el sprite, no una animación de párpados. Un chat creado antes (v0.5.0) con el agente activado conserva esa elección. El modelo puede ignorar las etiquetas o usar expresiones que el pack no tiene (se usa la más parecida).
+
 ## v0.5.0 — Fase 4 (memoria vectorial, World Info, novela visual, editor de cards, sincronización LAN)
 
 ### Nuevo

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Waidrin Mobile",
     "slug": "waidrin-mobile",
-    "version": "0.5.0",
+    "version": "0.5.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.xiemox2.waidrinmobile",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "backgroundColor": "#15110d",
         "foregroundImage": "./assets/android-icon-foreground.png",
