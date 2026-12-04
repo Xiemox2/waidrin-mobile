@@ -5,7 +5,7 @@ Hecho con React Native + Expo. En español y en inglés desde el inicio.
 
 > Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
-Estado: **Fase 2 (v0.2.0)**, versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
+Estado: **v0.3.0** (Fase 2 + modo Chat / Agente), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
 
 [English below](#english)
 
@@ -38,6 +38,26 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 
 **llama.cpp actualizable:** la versión de llama.cpp es la que trae el paquete `llama.rn`. Para actualizarla se cambia la versión en `package.json` y GitHub Actions compila un APK nuevo. La versión exacta se ve en *Ajustes → Motor de IA → En el teléfono*.
 
+## v0.3.0: cards en lote y modo Chat / Agente
+
+### Cards sin género/raza y en lote (☰ → Personajes)
+- Ya no hay selector de género ni raza para las cards. Internamente el motor de Waidrin solo acepta hombre/mujer y humano/elfo/enano, así que la app pone **«humano» siempre** y el género se deduce de la card si es obvio (pronombres she/her, ella… frente a he/him, él…), si no, «hombre» por defecto. **Ese valor no se le manda al modelo**: para un personaje de card el modelo solo ve la descripción de la card, así que si la card es de una elfa, una dragona o un robot, eso es lo que manda.
+- **Importar varias cards** (selección múltiple en el selector de archivos; unas 20 a la vez es cómodo, sin límite fijo) o **una carpeta completa** (permiso de carpeta de Android, SAF: importa todos los `.json` y `.png`). Se procesan de una en una con progreso, y al final sale un resumen: importadas, duplicadas omitidas (mismo nombre + descripción, también contra las que ya están en la partida) y fallidas con el motivo.
+
+### Modo Chat / Agente (☰ → Chat / Agente)
+- Chat libre, **aparte del juego**, con una Character Card (de la partida actual o importada para el chat; su saludo `first_mes` abre el chat) o sin card (asistente). Usa el mismo motor elegido en Ajustes: **API, LAN o en el teléfono**.
+- Cada chat se guarda como las partidas (carpeta privada `chats/`): crear, abrir, renombrar, borrar (con confirmación). En ⚙ dentro del chat: tu nombre, instrucciones extra, activar/desactivar el agente y borrar mensajes.
+- **Agente con herramientas** (tool calling): API/LAN usan `tools`/`tool_calls` de OpenAI (con streaming); en el teléfono, llama.rn pasa las herramientas por la plantilla Jinja del modelo. Si el servidor o el modelo no las soporta, hay un **respaldo JSON** (cada respuesta es un JSON con esquema: llamar herramienta o responder). Modo Auto / Nativo / JSON y máximo de llamadas por mensaje en ☰ → Herramientas. Las llamadas se ven en el chat (🔧, toca para ver argumentos y resultado).
+- **Herramientas instalables aparte** (☰ → Herramientas): desde archivo, desde URL o desde los ejemplos incluidos; interruptor por herramienta; ver parámetros y código; desinstalar. Formato documentado en [`tools/README.md`](tools/README.md): un manifiesto JSON (nombre, descripción, parámetros en JSON Schema) con implementación **HTTP** (plantilla de petición) o **JavaScript** (función pequeña). Sin código nativo.
+- **Confirmación** antes de ejecutar cualquier herramienta que use internet (se puede desactivar).
+- Ejemplos en [`tools/`](tools/): calculadora, fecha/hora, leer una página web y resumen de Wikipedia.
+
+### Límites honestos de la v0.3.0
+- Las herramientas JavaScript **no son un sandbox de seguridad real**: se les ocultan `fetch`, `require`, `globalThis`, temporizadores y los puentes nativos, pero un código malicioso podría salir. Por eso las JS importadas empiezan desactivadas y la app muestra su código. Las de ejemplo vienen activadas al instalarlas.
+- En el teléfono, el tool calling nativo depende de que la plantilla del modelo soporte herramientas (Qwen 2.5/3, Llama 3.1+, Mistral, Hermes…). Con modelos pequeños u OLMoE suele ir mejor el modo **JSON**. Los modelos de 1-3 B usan las herramientas con poca fiabilidad.
+- El chat recorta el historial antiguo para caber en el contexto (no hay memoria a largo plazo en el modo chat todavía; esa memoria es del juego).
+- No se probó en un teléfono real ni en el emulador (sin KVM en la máquina de compilación); está cubierto con pruebas unitarias (agente con un servidor falso, manifiestos, importación en lote) y la compilación de CI.
+
 ## Fase 2: memoria, lorebook y cards (v0.2.0)
 
 Todo se guarda **con cada partida**. Se abre desde el menú ☰.
@@ -48,7 +68,7 @@ Todo se guarda **con cada partida**. Se abre desde el menú ☰.
 | **Memoria de 3 capas** | ☰ → Memoria | **Macro** (largo plazo, por categorías; 5000 tokens), **Reciente** (resumen continuo; 3000) e **Inmediato** (situación actual; 2000). Las tres se pueden ver y editar. Los presupuestos se cambian en Ajustes. Se inyectan en cada prompt principal del motor. |
 | **Consolidación** | Automática cada N turnos (N = 20 por defecto, en Ajustes) + botón «Consolidar ahora» | El modelo reescribe las 3 capas a partir de los turnos nuevos, puede **crear categorías nuevas** (quedan registradas en Macro, marcadas «creada por el modelo») y genera **entradas de lorebook**. Lo que se sale del presupuesto de Reciente también pasa al lorebook. Si falla, el turno no se pierde y se reintenta en el siguiente. |
 | **Lorebook inteligente** | ☰ → Lorebook | Entradas con título, palabras clave, contenido, **relevancia 0-100**, activa / siempre incluida. Se activan cuando una palabra clave aparece en los últimos eventos o en tu acción (sin importar acentos ni mayúsculas), se ordenan por relevancia + coincidencias y se meten en el prompt hasta llenar su presupuesto (1500 tokens). Las que entraron en el último prompt se marcan en verde. |
-| **Character Cards V2/V3** | ☰ → Personajes, y en la pantalla *Personaje* | Importa cards de Tavern/SillyTavern (V1, V2 `chara_card_v2`, V3 `chara_card_v3`) en **JSON o PNG** (chunk `chara` o `ccv3`). Úsala como **protagonista** (se salta la generación del protagonista) o **añádela a la escena como PNJ** durante la historia. Su descripción y su `character_book` van al lorebook. Como el motor solo conoce hombre/mujer y humano/elfo/enano, eliges esos valores (la app los adivina). |
+| **Character Cards V2/V3** | ☰ → Personajes, y en la pantalla *Personaje* | Importa cards de Tavern/SillyTavern (V1, V2 `chara_card_v2`, V3 `chara_card_v3`) en **JSON o PNG** (chunk `chara` o `ccv3`). Úsala como **protagonista** (se salta la generación del protagonista) o **añádela a la escena como PNJ** durante la historia. Su descripción y su `character_book` van al lorebook. Desde la v0.3.0 **no se pregunta género ni raza**: la descripción de la card manda; el motor usa internamente «humano» y un género automático (ver abajo). Importación **en lote** (selección múltiple o carpeta). |
 | **Máquina de estados de Waidrin** | ☰ → Estado / depuración | Estado actual (`welcome → connection → genre → character → scenario → chat`), paso en curso (narrando, comprobando lugar, resumiendo escena, consolidando…), transiciones recientes, datos de la partida y **el texto exacto inyectado** en el último prompt con su reparto de tokens y las entradas activas. |
 | **LoRAs de texto** | Ajustes → Motor de IA → En el teléfono | Importa o descarga adaptadores LoRA `.gguf` (carpeta `loras/`), actívalos y ponles escala. Se aplican con `applyLoraAdapters` de llama.rn **sin recargar el modelo**. Deben ser de la misma arquitectura que el modelo. |
 | **MoE base** | Ajustes → Motor de IA → En el teléfono | Los modelos Mixture-of-Experts cargan como cualquier GGUF (llama.cpp b10256 soporta qwen3moe, olmoe, granitemoe, qwen2moe, mixtral…). Se exponen `n_cpu_moe` y `use_mmap` de llama.rn, y al cargar se muestra si es MoE (expertos totales / activos, leídos del GGUF). |
@@ -76,7 +96,7 @@ El archivo completo del modelo tiene que caber en la RAM libre (Android deja uno
 - El modo "en el teléfono" no se ha probado en un dispositivo real, solo en el emulador. Úsalo como experimento (la NPU Hexagon va detrás de un interruptor). Los modelos muy pequeños tienden a ignorar el idioma español.
 - Solo está el género fantasía, igual que en el Waidrin original.
 - Faltan las imágenes de personajes/lugares y el sistema de plugins de Waidrin.
-- Imágenes, voz, chats de grupo, exportar partidas en ZIP y lo demás del roadmap llegan en las fases siguientes (Fase 3+).
+- Imágenes, voz, chats de grupo, exportar partidas en ZIP y lo demás del roadmap llegan en las fases siguientes.
 - Fase 2: la consolidación y las entradas que crea dependen de la calidad del modelo; los modelos de 1-3 B a veces devuelven JSON pobre. Las LoRAs y el MoE grande no se han probado en un teléfono real.
 
 ## Cómo probarla
@@ -100,9 +120,12 @@ packages/engine/      Motor de Waidrin adaptado (AGPL-3.0, atribución original)
   test/flow.test.ts   prueba de punta a punta con un servidor SSE falso
 src/
   backends/           http.ts (API/LAN), device/ (llama.rn + LoRAs/MoE + registro de runtimes)
-  game/               Fase 2: memory, lorebook, cards, consolidation, saves (lógica pura) + runner, controller, store
-  screens/            Wizard, Chat, Saves, Memory, Lorebook, Cards, Debug, BackendSettings, Settings, About
+  game/               Fase 2: memory, lorebook, cards, cardBatch, consolidation, saves (lógica pura) + runner, controller, store
+  chat/               v0.3: modo Chat / Agente: tools (manifiestos), agent (bucle), transport (OpenAI/llama.rn), prompt, sessions
+  screens/            Wizard, Chat, ChatMode, Tools, Saves, Memory, Lorebook, Cards, Debug, BackendSettings, Settings, About
+tools/                herramientas de ejemplo para el agente + formato (README.md)
 tests/phase2.test.ts  pruebas unitarias de memoria, lorebook, cards, partidas y ganchos del motor
+tests/phase3.test.ts  pruebas de cards en lote, manifiestos de herramientas, agente (servidor falso) y chats
   i18n/               es.ts, en.ts
   settings/           ajustes (AsyncStorage) y claves (SecureStore)
 plugins/              plugin de Expo para firmar el APK de release
@@ -148,6 +171,11 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 - The API key is stored in `expo-secure-store`.
 - ES/EN UI, using Spanish when the device language is Spanish, plus a separate story-language setting.
 - A GitHub Actions workflow that builds a release APK with `expo prebuild` + `gradlew assembleRelease`, without EAS.
+
+**v0.3.0 adds:**
+- **Character Cards without gender/race questions**: the engine only knows male/female and human/elf/dwarf, so card characters always get "human" and a gender inferred from the card (default male). Those values are never sent to the model for card characters; the card's description rules.
+- **Bulk card import**: multi-select (≈20 at a time recommended, no hard limit) or a whole folder (Android SAF), one by one with progress, and a summary of imported / duplicates skipped / failed (with reasons).
+- **Chat / Agent mode**, separate from the game: free chat with a card (or none) on the same backends (API, LAN, on-device); chats are saved like games. Optional **agent** with tool calling: OpenAI `tools` for API/LAN, llama.rn Jinja tools on device, and a schema-constrained JSON fallback. Tools are installed separately (file, URL or bundled examples) using the format in [`tools/README.md`](tools/README.md) (JSON manifest + HTTP template or small JS function, no native code), switchable per tool, with a confirmation before network tools (configurable). JS tools are **not** a real sandbox; imported ones start disabled.
 
 **Phase 2 (v0.2.0) adds** (everything is stored per save; open it from the ☰ menu):
 - **My games**: create, load, rename and delete saves (with confirmation), autosave; each save is a JSON file in the app's private `saves/` folder. The v0.1 game becomes "Game 1".

@@ -2,6 +2,22 @@
 
 Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
+## v0.3.0 — Cards en lote y modo Chat / Agente
+
+### Arreglado
+- Character Cards: se quitó el selector de género/raza (al importar, como protagonista y como PNJ). El motor usa «humano» siempre y un género automático deducido de la card (o «hombre» por defecto); para personajes de card ese valor no se manda al modelo, manda la descripción de la card.
+
+### Nuevo
+- **Importar cards en lote**: selección múltiple o una carpeta completa (SAF), de una en una con progreso; resumen con importadas, duplicadas omitidas y fallidas con el motivo.
+- **Modo Chat / Agente** (☰ → Chat / Agente), aparte del juego: chat libre con una card o sin card, con la API, el servidor LAN o el modelo del teléfono. Los chats se guardan (`chats/`), se renombran y se borran.
+- **Agente con herramientas**: tool calling nativo (OpenAI `tools` en API/LAN, plantilla Jinja de llama.rn en el teléfono) con respaldo JSON; máximo de llamadas por mensaje configurable.
+- **Herramientas** (☰ → Herramientas): importar desde archivo o URL, ejemplos incluidos, activar/desactivar, ver código, desinstalar. Confirmación antes de usar internet (configurable). Formato en `tools/README.md`; ejemplos en `tools/` (calculadora, fecha/hora, leer página web, Wikipedia).
+- Pruebas unitarias nuevas (`tests/phase3.test.ts`): importación en lote, manifiestos, bucle del agente con un servidor SSE falso, respaldo JSON, chats.
+
+### Límites
+- Las herramientas JavaScript no son un sandbox real (se documenta; las importadas empiezan desactivadas).
+- El tool calling en el teléfono depende de la plantilla del modelo; con modelos pequeños usa el modo JSON.
+
 ## v0.2.0 — Fase 2 (memoria, lorebook, cards)
 
 ### Nuevo
