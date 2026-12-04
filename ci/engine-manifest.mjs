@@ -13,13 +13,15 @@ const files = readdirSync(outDir).filter((f) => f.endsWith(".so") || f.endsWith(
 const entry = (name) => ({ name, sha256: sha(join(outDir, name)), size: statSync(join(outDir, name)).size });
 
 const htp = files.filter((f) => f.startsWith("libggml-htp-")).map(entry);
+// librnllama.so (generic core) is loaded after the wrapper by llama.rn; ship it with every variant.
+const common = files.includes("librnllama.so") ? [entry("librnllama.so")] : [];
 const variants = {};
 for (const f of files) {
   const m = /^librnllama_jni_(.+)\.so$/.exec(f);
   if (!m) continue;
   const core = `librnllama_${m[1]}.so`;
   if (!files.includes(core)) continue;
-  variants[m[1]] = { files: [entry(f), entry(core), ...(m[1].includes("hexagon") ? htp : [])] };
+  variants[m[1]] = { files: [entry(f), entry(core), ...common, ...(m[1].includes("hexagon") ? htp : [])] };
 }
 if (Object.keys(variants).length === 0) throw new Error("no engine variants found");
 const smoke = files.find((f) => f.endsWith(".gguf"));

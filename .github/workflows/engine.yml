@@ -115,7 +115,7 @@ jobs:
           mkdir -p out
           unzip -j -o android/app/build/outputs/apk/release/app-release.apk 'lib/arm64-v8a/librnllama*' -d out
           unzip -j -o android/app/build/outputs/apk/release/app-release.apk 'assets/ggml-hexagon/*' -d out || true
-          rm -f out/librnllama.so out/librnllama_jni.so
+          rm -f out/librnllama_jni.so  # the generic JNI wrapper is not used on arm64
           curl -fsSL -o out/stories260K.gguf https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf
           node ci/engine-manifest.mjs out "$REF" "$LLAMA_COMMIT"
           ls -lh out
