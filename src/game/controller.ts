@@ -2,8 +2,27 @@
 // "My games": save slots + autosave of the current game (engine state + extras).
 
 import { abort, getState, initialState, reset, useStateStore } from "@waidrin/engine";
+import Constants from "expo-constants";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import { activateBackend } from "../backends";
 import i18n from "../i18n";
+import { imagesDir, imageUri } from "../images/service";
+import { getSettings } from "../settings/store";
+import {
+  type ArchiveImage,
+  archiveFileName,
+  type ConflictChoice,
+  exportGameZip,
+  findConflict,
+  type ImportedGame,
+  type ImportOptions,
+  importGameZip,
+  uniqueName,
+} from "./archive";
+import { checkpointBeforeEvent, currentBranch, deleteBranch, forkAt, type Restore, renameBranch, switchBranch } from "./branches";
+import { base64ToBytes, bytesToBase64 } from "./cards";
+import type { Timeline } from "./types";
 import { defaultExtras, type Lang } from "./memory";
 import { type SaveData, SaveManager, type SaveMeta, snapshotEngine } from "./saves";
 import { fileSaveStorage } from "./saveStorage";
@@ -139,10 +158,154 @@ export async function deleteGame(id: string): Promise<void> {
   }
   await saving;
   await saves.remove(id);
+  await FileSystem.deleteAsync(imagesDir(id), { idempotent: true }).catch(() => undefined);
   if (isCurrent) {
     useRuntime.setState({ currentSaveId: null });
     const rest = await saves.list();
     if (rest.length > 0) await loadGame(rest[0].id);
     else await newGame();
   }
+}
+
+// --- Branches / time travel (v0.4) -----------------------------------------------------
+
+async function applyRestore(timeline: Timeline, restore: Restore): Promise<void> {
+  await replaceLiveGame(() => {
+    getState().set({ ...initialState, ...restore.engine, apiKey: "" });
+    useGameExtras.setState({ ...getExtras(), ...restore.extras, timeline }, true);
+  });
+  await flush();
+}
+
+/** Goes back to just before the action at `eventIndex`, in a new branch. */
+export async function travelBackTo(eventIndex: number): Promise<void> {
+  const timeline = getExtras().timeline;
+  if (!timeline) throw new Error(i18n.t("branches.noCheckpoints"));
+  const index = checkpointBeforeEvent(currentBranch(timeline), eventIndex);
+  if (index < 0) throw new Error(i18n.t("branches.tooOld"));
+  const name = i18n.t("branches.defaultName", { n: timeline.branches.length + 1 });
+  const { timeline: next, restore } = forkAt(timeline, index, name);
+  await applyRestore(next, restore);
+}
+
+export async function goToBranch(branchId: string): Promise<void> {
+  const timeline = getExtras().timeline;
+  if (!timeline || timeline.currentBranchId === branchId) return;
+  const { timeline: next, restore } = switchBranch(timeline, branchId);
+  await applyRestore(next, restore);
+}
+
+export function renameBranchById(branchId: string, name: string): void {
+  const t = getExtras().timeline;
+  if (t) useGameExtras.setState({ ...getExtras(), timeline: renameBranch(t, branchId, name) }, true);
+}
+
+export function deleteBranchById(branchId: string): void {
+  const t = getExtras().timeline;
+  if (t) useGameExtras.setState({ ...getExtras(), timeline: deleteBranch(t, branchId) }, true);
+}
+
+// --- Export / import as ZIP (v0.4) --------------------------------------------------------
+
+async function readImages(saveId: string, data: SaveData): Promise<ArchiveImage[]> {
+  const out: ArchiveImage[] = [];
+  for (const img of data.extras.images ?? []) {
+    const uri = imageUri(saveId, img.file);
+    const info = await FileSystem.getInfoAsync(uri);
+    if (info.exists) {
+      out.push({ file: img.file, bytes: base64ToBytes(await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 })) });
+    }
+  }
+  return out;
+}
+
+async function ensureExportDir(): Promise<string> {
+  const current = getSettings().exportDirUri;
+  if (current) {
+    try {
+      await FileSystem.StorageAccessFramework.readDirectoryAsync(current);
+      return current;
+    } catch {
+      // permission lost: ask again
+    }
+  }
+  const perm = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+  if (!perm.granted) throw new Error(i18n.t("transfer.noFolder"));
+  getSettings().update(() => ({ exportDirUri: perm.directoryUri }));
+  return perm.directoryUri;
+}
+
+/** Exports a save as ZIP into the chosen folder (Download by default). Returns the file name. */
+export async function exportGame(id: string): Promise<string> {
+  if (id === useRuntime.getState().currentSaveId) await flush();
+  const data = await saves.load(id);
+  const meta = (await saves.list()).find((m) => m.id === id);
+  if (!meta) throw new Error("Save not found");
+  const zip = exportGameZip({
+    meta,
+    data,
+    images: await readImages(id, data),
+    appVersion: Constants.expoConfig?.version ?? "?",
+  });
+  const dir = await ensureExportDir();
+  const name = archiveFileName(meta.name);
+  const uri = await FileSystem.StorageAccessFramework.createFileAsync(dir, name.replace(/\.zip$/, ""), "application/zip");
+  await FileSystem.writeAsStringAsync(uri, bytesToBase64(zip), { encoding: FileSystem.EncodingType.Base64 });
+  return name;
+}
+
+/** Lets the user pick a ZIP and reads it (nothing is written yet). */
+export async function pickGameZip(options: ImportOptions): Promise<ImportedGame | null> {
+  const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: ["application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"] });
+  if (result.canceled || !result.assets?.[0]) return null;
+  const uri = result.assets[0].uri;
+  try {
+    return importGameZip(base64ToBytes(await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 })), options);
+  } finally {
+    FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+  }
+}
+
+export async function importConflict(game: ImportedGame): Promise<SaveMeta | undefined> {
+  return findConflict(await saves.list(), game);
+}
+
+async function writeImages(saveId: string, images: ArchiveImage[]) {
+  if (images.length === 0) return;
+  const dir = imagesDir(saveId);
+  const info = await FileSystem.getInfoAsync(dir);
+  if (!info.exists) await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+  for (const img of images) {
+    await FileSystem.writeAsStringAsync(`${dir}${img.file}`, bytesToBase64(img.bytes), { encoding: FileSystem.EncodingType.Base64 });
+  }
+}
+
+/**
+ * Stores an imported game. Without a conflict it becomes a new save. With one:
+ * replace it, import under a new name, or first export the existing one to Downloads
+ * and then replace it.
+ */
+export async function storeImportedGame(game: ImportedGame, choice: ConflictChoice | null): Promise<SaveMeta> {
+  const list = await saves.list();
+  const conflict = choice ? findConflict(list, game) : undefined;
+  if (conflict && (choice === "replace" || choice === "exportThenReplace")) {
+    if (choice === "exportThenReplace") await exportGame(conflict.id);
+    const isCurrent = conflict.id === useRuntime.getState().currentSaveId;
+    if (isCurrent && timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    await saving;
+    await FileSystem.deleteAsync(imagesDir(conflict.id), { idempotent: true });
+    await saves.save(conflict.id, game.data, conflict.name);
+    await writeImages(conflict.id, game.images);
+    if (isCurrent) {
+      useRuntime.setState({ currentSaveId: null });
+      await loadGame(conflict.id);
+    }
+    return (await saves.list()).find((m) => m.id === conflict.id) as SaveMeta;
+  }
+  const meta = await saves.create(uniqueName(list, game.name), game.data);
+  await writeImages(meta.id, game.images);
+  return meta;
 }

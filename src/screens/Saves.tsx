@@ -5,11 +5,84 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, ScrollView, Text, TextInput, View } from "react-native";
 import { confirmDestructive, errorMessage } from "../components/confirm";
-import { Button, Card, Field, Heading, Muted, styles } from "../components/ui";
-import { deleteGame, flush, listGames, loadGame, newGame, renameGame } from "../game/controller";
+import { Button, Card, Field, Heading, Muted, styles, Toggle } from "../components/ui";
+import { type ConflictChoice, DEFAULT_IMPORT_OPTIONS, type ImportedGame, type ImportOptions } from "../game/archive";
+import {
+  deleteGame,
+  exportGame,
+  flush,
+  importConflict,
+  listGames,
+  loadGame,
+  newGame,
+  pickGameZip,
+  renameGame,
+  storeImportedGame,
+} from "../game/controller";
 import type { SaveMeta } from "../game/saves";
 import { useRuntime } from "../game/store";
 import { colors, spacing } from "../theme";
+
+/** Import a game ZIP: options (branches, images, vectors) and what to do if it already exists. */
+function ImportCard({ onDone, busy }: { onDone: () => Promise<void>; busy: boolean }) {
+  const { t } = useTranslation();
+  const [options, setOptions] = useState<ImportOptions>(DEFAULT_IMPORT_OPTIONS);
+  const [working, setWorking] = useState(false);
+  const [pending, setPending] = useState<{ game: ImportedGame; existing: string } | null>(null);
+
+  const finish = async (game: ImportedGame, choice: ConflictChoice | null) => {
+    setPending(null);
+    try {
+      const meta = await storeImportedGame(game, choice);
+      await onDone();
+      Alert.alert(t("transfer.import"), t("transfer.imported", { name: meta.name }));
+    } catch (e) {
+      Alert.alert(t("common.error"), errorMessage(e));
+    }
+  };
+
+  const start = async () => {
+    if (busy) {
+      Alert.alert(t("saves.title"), t("saves.busy"));
+      return;
+    }
+    setWorking(true);
+    try {
+      const game = await pickGameZip(options);
+      if (!game) return;
+      const conflict = await importConflict(game);
+      if (!conflict) {
+        await finish(game, null);
+        return;
+      }
+      // Android alerts show at most 3 buttons, so the choice is shown inline.
+      setPending({ game, existing: conflict.name });
+    } catch (e) {
+      Alert.alert(t("common.error"), errorMessage(e));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  return (
+    <Card>
+      <Button title={t("transfer.import")} variant="secondary" loading={working} onPress={start} />
+      <Muted>{t("transfer.importHint")}</Muted>
+      <Toggle label={t("transfer.branches")} value={options.branches} onChange={(branches) => setOptions({ ...options, branches })} />
+      <Toggle label={t("transfer.images")} value={options.images} onChange={(images) => setOptions({ ...options, images })} />
+      <Toggle label={t("transfer.vectors")} value={options.vectors} onChange={(vectors) => setOptions({ ...options, vectors })} />
+      {pending && (
+        <Card style={{ borderColor: colors.red }}>
+          <Text style={styles.text}>{t("transfer.existsBody", { name: pending.existing })}</Text>
+          <Button title={t("transfer.replace")} variant="danger" onPress={() => finish(pending.game, "replace")} />
+          <Button title={t("transfer.rename")} variant="secondary" onPress={() => finish(pending.game, "rename")} />
+          <Button title={t("transfer.exportThenReplace")} variant="secondary" onPress={() => finish(pending.game, "exportThenReplace")} />
+          <Button title={t("common.cancel")} variant="ghost" onPress={() => setPending(null)} />
+        </Card>
+      )}
+    </Card>
+  );
+}
 
 export default function Saves({ onOpened }: { onOpened: () => void }) {
   const { t, i18n } = useTranslation();
@@ -68,6 +141,7 @@ export default function Saves({ onOpened }: { onOpened: () => void }) {
           <Muted>{t("saves.autosaved", { time: new Date(lastAutosave).toLocaleTimeString(i18n.language) })}</Muted>
         )}
       </Card>
+      <ImportCard onDone={refresh} busy={busy} />
       {games.length === 0 && <Muted>{t("saves.empty")}</Muted>}
       {games.map((g) => {
         const isCurrent = g.id === currentId;
@@ -121,6 +195,17 @@ export default function Saves({ onOpened }: { onOpened: () => void }) {
                 variant="secondary"
                 style={{ flexGrow: 1 }}
                 onPress={() => setRenaming({ id: g.id, name: g.name })}
+              />
+              <Button
+                title={t("transfer.export")}
+                variant="secondary"
+                style={{ flexGrow: 1 }}
+                onPress={() =>
+                  run(async () => {
+                    const name = await exportGame(g.id);
+                    Alert.alert(t("transfer.export"), t("transfer.exported", { name }));
+                  })
+                }
               />
               <Button
                 title={t("saves.delete")}

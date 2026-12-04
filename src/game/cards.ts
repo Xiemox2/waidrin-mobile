@@ -39,6 +39,29 @@ export function base64ToBytes(b64: string): Uint8Array {
   return out.subarray(0, n);
 }
 
+const B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/** Bytes → base64 (no btoa needed; used for ZIP exports and images). */
+export function bytesToBase64(bytes: Uint8Array): string {
+  const parts: string[] = [];
+  const CHUNK = 3 * 4096;
+  for (let start = 0; start < bytes.length; start += CHUNK) {
+    const end = Math.min(start + CHUNK, bytes.length);
+    let out = "";
+    for (let i = start; i < end; i += 3) {
+      const a = bytes[i];
+      const b = i + 1 < end ? bytes[i + 1] : 0;
+      const c = i + 2 < end ? bytes[i + 2] : 0;
+      const n = (a << 16) | (b << 8) | c;
+      out += B64_CHARS[(n >> 18) & 63] + B64_CHARS[(n >> 12) & 63];
+      out += i + 1 < end ? B64_CHARS[(n >> 6) & 63] : "=";
+      out += i + 2 < end ? B64_CHARS[n & 63] : "=";
+    }
+    parts.push(out);
+  }
+  return parts.join("");
+}
+
 export function utf8Decode(bytes: Uint8Array): string {
   let out = "";
   let i = 0;

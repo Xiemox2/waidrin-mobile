@@ -72,6 +72,74 @@ export interface GameExtrasData {
   /** Number of scene summaries (location change events) already copied into memory. */
   scenesProcessed: number;
   consolidations: ConsolidationRecord[];
+  /** v0.4: per-game narration style. */
+  style?: GameStyle;
+  /** v0.4: generated images (files in documentDirectory/images/<saveId>/). */
+  images?: GameImage[];
+  /** v0.4: branches / time travel (never part of its own checkpoints). */
+  timeline?: Timeline;
+}
+
+export type StyleLength = "default" | "short" | "medium" | "long";
+export type StylePov = "default" | "second" | "first" | "third";
+export type StyleTense = "default" | "present" | "past";
+export type StyleDialogue = "default" | "more" | "balanced" | "less";
+
+export interface GameStyle {
+  /** Free text: "dark and gritty", "lighthearted comedy"... */
+  tone: string;
+  length: StyleLength;
+  pov: StylePov;
+  tense: StyleTense;
+  dialogue: StyleDialogue;
+  /** Free extra instructions. */
+  extra: string;
+}
+
+export interface GameImage {
+  id: string;
+  /** File name inside the save's image folder. */
+  file: string;
+  kind: "scene" | "character" | "manual";
+  /** Location or character name. */
+  subject: string;
+  prompt: string;
+  backend: string;
+  width: number;
+  height: number;
+  createdAt: number;
+}
+
+export interface Checkpoint {
+  /** Completed turns at this point. */
+  turn: number;
+  /** Number of Waidrin events at this point (the branch's events are sliced to it). */
+  eventCount: number;
+  /** Player action that led here ("" for the start). */
+  label: string;
+  at: number;
+  /** Engine state without `events` (they live once per branch). */
+  engine: Record<string, unknown>;
+  /** Memory / lorebook / counters at this point. */
+  extras: Record<string, unknown>;
+}
+
+export interface Branch {
+  id: string;
+  name: string;
+  parentId: string | null;
+  /** Checkpoint index in the parent where this branch starts. */
+  forkIndex: number | null;
+  createdAt: number;
+  /** Events of the branch head. */
+  events: unknown[];
+  checkpoints: Checkpoint[];
+}
+
+export interface Timeline {
+  version: 1;
+  currentBranchId: string;
+  branches: Branch[];
 }
 
 export interface MemorySettings {
