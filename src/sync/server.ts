@@ -36,6 +36,13 @@ const log = (line: string) => {
 
 export const deviceName = () => getSettings().sync.deviceName.trim() || Constants.deviceName || "Waidrin";
 
+/** v0.6: extra routes (LAN multiplayer) registered by other modules; same pairing / token. */
+type Route = (req: HttpRequest, who: string) => Promise<Uint8Array>;
+const routes = new Map<string, Route>();
+export function registerRoute(prefix: string, route: Route): void {
+  routes.set(prefix, route);
+}
+
 async function handle(req: HttpRequest): Promise<Uint8Array> {
   const p = pairing;
   if (!p) throw new HttpError(500, "Server stopped");
@@ -47,6 +54,7 @@ async function handle(req: HttpRequest): Promise<Uint8Array> {
     return httpResponse(200, { token, device: deviceName(), format: SYNC_FORMAT, version: SYNC_VERSION });
   }
   const who = p.check(req.headers.authorization);
+  for (const [prefix, route] of routes) if (req.path.startsWith(prefix)) return route(req, who);
   if (req.method === "GET" && req.path === "/manifest") {
     const list = await saves.list();
     return httpResponse(200, { device: deviceName(), saves: list.map((m) => ({ id: m.id, name: m.name, updatedAt: m.updatedAt })) });

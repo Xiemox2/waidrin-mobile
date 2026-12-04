@@ -35,7 +35,7 @@ export function hostUrl(input: string): string {
   return `http://${host}:${port || DEFAULT_SYNC_PORT}`;
 }
 
-async function call(base: string, path: string, init: { method?: string; body?: Uint8Array | string; json?: unknown } = {}, timeoutMs = 120_000): Promise<Response> {
+export async function call(base: string, path: string, init: { method?: string; body?: Uint8Array | string; json?: unknown } = {}, timeoutMs = 120_000): Promise<Response> {
   const token = useSyncClient.getState().tokens[base];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

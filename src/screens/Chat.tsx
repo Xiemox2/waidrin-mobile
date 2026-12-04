@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Main story view, ported from Waidrin's Chat view and event components.
 
+import { afterHostAction, hostMayAct, useMpHost } from "../multiplayer/host";
+import { currentPlayer } from "../multiplayer/session";
+import { expandPluginCommand } from "../plugins/store";
 import { abort, type Event, isAbortError, type StoredState, useStateStore } from "@waidrin/engine";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -132,7 +135,14 @@ export default function Chat() {
   const listRef = useRef<FlatList<Event>>(null);
   const vnMode = useSettings((s) => s.vn.enabled);
 
-  const doAction = async (action?: string) => {
+  const doAction = async (input?: string) => {
+    // v0.6: "/command args" of an enabled plugin expands to its template.
+    const action = input ? (expandPluginCommand(input, "game") ?? input) : input;
+    // v0.6 LAN multiplayer: the host acts only on its turn.
+    if (!hostMayAct()) {
+      Alert.alert(t("mp.title"), t("mp.notYourTurn", { name: currentPlayer(useMpHost.getState().state)?.name ?? "?" }));
+      return;
+    }
     setBusy(true);
     setLastAction(action);
     try {
@@ -141,6 +151,7 @@ export default function Chat() {
         setStep(t(`steps.${stepId}`));
         setTokens(tokenCount);
       });
+      if (action) afterHostAction();
     } catch (e) {
       if (!isAbortError(e)) {
         setError((e instanceof Error ? e.message : String(e)) || t("common.unknownError"));

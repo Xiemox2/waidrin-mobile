@@ -6,12 +6,14 @@ import "./src/i18n";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { abort, back, getState, hydrateState, isAbortError, setStateStorage, useStateStore } from "@waidrin/engine";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { activateBackend } from "./src/backends";
-import { ErrorPopup, ProcessingOverlay } from "./src/components/Overlays";
+import { ErrorPopup, ProcessingOverlay, refreshOverlayStyles } from "./src/components/Overlays";
+import { refreshStyles } from "./src/components/ui";
+import { backupIfDue } from "./src/game/backupService";
 import { initSaves, newGame } from "./src/game/controller";
 import { defaultExtras } from "./src/game/memory";
 import { installEngineHooks, runNext } from "./src/game/runner";
@@ -31,13 +33,15 @@ import Memory from "./src/screens/Memory";
 import Saves from "./src/screens/Saves";
 import Settings from "./src/screens/Settings";
 import Sync from "./src/screens/Sync";
+import Plugins from "./src/screens/Plugins";
+import Multiplayer from "./src/screens/Multiplayer";
 import Tools from "./src/screens/Tools";
 import VectorMemory from "./src/screens/VectorMemory";
 import VisualNovel from "./src/screens/VisualNovel";
 import { CharacterSelect, Connection, Genre, ScenarioSetup, Welcome } from "./src/screens/Wizard";
 import { loadSecrets } from "./src/settings/secrets";
 import { useSettings } from "./src/settings/store";
-import { colors } from "./src/theme";
+import { applyTheme, colors, isLightTheme } from "./src/theme";
 
 setStateStorage(AsyncStorage);
 installEngineHooks();
@@ -55,6 +59,8 @@ type Panel =
   | "vectors"
   | "vn"
   | "sync"
+  | "plugins"
+  | "multiplayer"
   | "cards"
   | "images"
   | "voice"
@@ -75,6 +81,8 @@ const PANEL_TITLES: Record<Exclude<Panel, null | "menu">, string> = {
   vectors: "menu.vectors",
   vn: "menu.vn",
   sync: "menu.sync",
+  plugins: "menu.plugins",
+  multiplayer: "menu.multiplayer",
   cards: "menu.cards",
   debug: "menu.debug",
   settings: "settings.title",
@@ -83,6 +91,8 @@ const PANEL_TITLES: Record<Exclude<Panel, null | "menu">, string> = {
 
 const SLOW_STEPS: AppStepId[] = [
   "consolidatingMemory",
+  "directing",
+  "compressingMemory",
   "researching",
   "generatingWorld",
   "generatingProtagonist",
@@ -101,6 +111,14 @@ function Main() {
   const view = useStateStore((s) => s.view);
   const saveName = useRuntime((s) => s.currentSaveName);
   const saveId = useRuntime((s) => s.currentSaveId);
+  // v0.6: theme. Applied before rendering; a new key re-mounts the screens with the new colors.
+  const appearance = useSettings((s) => s.appearance);
+  const themeKey = useMemo(() => {
+    applyTheme(appearance);
+    refreshStyles();
+    refreshOverlayStyles();
+    return `${appearance.theme}${appearance.accent}${appearance.textScale}${appearance.storyFont}${appearance.vnLayout}`;
+  }, [appearance]);
 
   useEffect(() => {
     (async () => {
@@ -115,7 +133,13 @@ function Main() {
         console.warn("Could not initialise save slots", e);
       }
       setReady(true);
+      // v0.6: automatic backups (at start-up and after turns, when due).
+      backupIfDue();
     })();
+    const unsub = useGameExtras.subscribe((s, prev) => {
+      if (s.turn !== prev.turn) backupIfDue();
+    });
+    return unsub;
   }, []);
 
   useEffect(() => {
@@ -163,7 +187,7 @@ function Main() {
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }} key={themeKey}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 8 }}>
         <Pressable onPress={() => setPanel(panel ? null : "menu")} hitSlop={12}>
           <Text style={{ color: colors.gold, fontSize: 26 }}>{panel ? "✕" : "☰"}</Text>
@@ -204,6 +228,8 @@ function Main() {
                     ["cards", t("menu.cards")],
                     ["vn", t("menu.vn")],
                     ["sync", t("menu.sync")],
+                    ["multiplayer", t("menu.multiplayer")],
+                    ["plugins", t("menu.plugins")],
                     ["images", t("menu.images")],
                     ["voice", t("menu.voice")],
                     ["debug", t("menu.debug")],
@@ -248,6 +274,8 @@ function Main() {
             {panel === "vectors" && <VectorMemory />}
             {panel === "vn" && <VisualNovel />}
             {panel === "sync" && <Sync />}
+            {panel === "plugins" && <Plugins />}
+            {panel === "multiplayer" && <Multiplayer />}
             {panel === "images" && <ImageSettings />}
             {panel === "voice" && <VoiceSettings />}
             {panel === "chatMode" && <ChatMode />}
@@ -284,13 +312,18 @@ function Main() {
   );
 }
 
+function ThemedStatusBar() {
+  const light = useSettings((s) => isLightTheme(s.appearance));
+  return <StatusBar style={light ? "dark" : "light"} />;
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
       {/* Single KeyboardAvoidingView at the root (frame starts at y=0, so its maths are right with edge-to-edge). */}
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="padding">
         <SafeAreaView style={{ flex: 1 }}>
-          <StatusBar style="light" />
+          <ThemedStatusBar />
           <Main />
         </SafeAreaView>
       </KeyboardAvoidingView>
