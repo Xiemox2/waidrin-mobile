@@ -1,0 +1,132 @@
+name: Engine (llama.cpp) build
+
+# Builds an updatable on-device engine: llama.rn's native libraries (same llama.rn version,
+# NDK, React Native and build flags as the app) from a llama.cpp tag, and publishes them,
+# hashed and signed, as a prerelease "engine-<tag>". See docs/ENGINE-UPDATES.md.
+on:
+  workflow_dispatch:
+    inputs:
+      llamacpp_ref:
+        description: "llama.cpp tag (e.g. b10256)"
+        required: true
+      hexagon:
+        description: "Also build the Hexagon (NPU) variant and HTP libraries"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: engine-${{ inputs.llamacpp_ref }}
+  cancel-in-progress: false
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      NODE_ENV: production
+      REF: ${{ inputs.llamacpp_ref }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          node node_modules/llama.rn/install/download-native-artifacts.js
+
+      - name: llama.rn sources + llama.cpp ${{ inputs.llamacpp_ref }}
+        run: |
+          RNVER=$(node -p "require('./node_modules/llama.rn/package.json').version")
+          git clone --depth 1 --branch "v$RNVER" https://github.com/mybigday/llama.rn "$RUNNER_TEMP/llama.rn"
+          cd "$RUNNER_TEMP/llama.rn"
+          git submodule update --init --depth 1 third_party/llama.cpp
+          cd third_party/llama.cpp
+          git fetch --depth 1 origin "refs/tags/$REF:refs/tags/$REF"
+          git checkout "$REF"
+          echo "LLAMA_COMMIT=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
+
+      - name: Bootstrap (copy llama.cpp into llama.rn, apply llama.rn patches)
+        working-directory: ${{ runner.temp }}/llama.rn
+        run: |
+          # No example app install; the Hexagon SDK download stays (needed for the NPU variant).
+          sed -i 's#^cd example && npm install && cd \.\.#true#' scripts/bootstrap.sh
+          if [ "${{ inputs.hexagon }}" != "true" ]; then export HEXAGON_INSTALL_DIR="$RUNNER_TEMP/no-hexagon"; mkdir -p "$HEXAGON_INSTALL_DIR/6.4.0.2"; fi
+          bash scripts/bootstrap.sh
+          # Version shown by the app (BuildInfo): the llama.cpp tag number and commit.
+          printf "export const BUILD_NUMBER = '%s'\nexport const BUILD_COMMIT = '%s'\n" "${REF#b}" "$LLAMA_COMMIT" > src/version.ts
+
+      - name: Hexagon HTP libraries
+        if: inputs.hexagon
+        continue-on-error: true
+        working-directory: ${{ runner.temp }}/llama.rn
+        run: USE_DOCKER=no bash scripts/build-hexagon-htp.sh
+
+      - name: Build the engine cores (arm64-v8a)
+        working-directory: ${{ runner.temp }}/llama.rn/android/src/main/rnllama
+        run: |
+          NDK="$ANDROID_HOME/ndk/27.3.13750724"
+          [ -d "$NDK" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.3.13750724" > /dev/null
+          HEX=()
+          if [ "${{ inputs.hexagon }}" = "true" ] && [ -d "$HOME/.hexagon-sdk/6.4.0.2" ]; then
+            HEX=(-DHEXAGON_SDK_ROOT="$HOME/.hexagon-sdk/6.4.0.2" -DHEXAGON_TOOLS_ROOT="$HOME/.hexagon-sdk/6.4.0.2/tools/HEXAGON_Tools/19.0.04")
+          fi
+          cmake -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-21 \
+            -DCMAKE_BUILD_TYPE=Release -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON "${HEX[@]}" -B build-arm64
+          cmake --build build-arm64 --config Release -j "$(nproc)"
+          for lib in build-arm64/*.so; do "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip "$lib"; done
+          ls -lh build-arm64/*.so
+
+      - name: Put the new engine into node_modules/llama.rn
+        run: |
+          SRC="$RUNNER_TEMP/llama.rn"
+          DST=node_modules/llama.rn
+          rm -rf "$DST/cpp" && cp -r "$SRC/cpp" "$DST/cpp"
+          cp "$SRC/src/version.ts" "$DST/src/version.ts"
+          cp "$SRC"/android/src/main/rnllama/build-arm64/*.so "$DST/android/src/main/jniLibs/arm64-v8a/"
+          ls "$SRC"/bin/arm64-v8a/libggml-htp-*.so 2>/dev/null && cp "$SRC"/bin/arm64-v8a/libggml-htp-*.so "$DST/bin/arm64-v8a/" || echo "no new HTP libraries"
+          ls -lh "$DST/android/src/main/jniLibs/arm64-v8a/"
+
+      - name: Build the JNI/JSI wrappers with the app (prebuild + assembleRelease)
+        run: |
+          npx expo prebuild --platform android --no-install
+          cd android && ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+
+      - name: Collect, hash and sign
+        env:
+          ENGINE_SIGNING_KEY: ${{ secrets.ENGINE_SIGNING_KEY }}
+        run: |
+          mkdir -p out
+          unzip -j -o android/app/build/outputs/apk/release/app-release.apk 'lib/arm64-v8a/librnllama*' -d out
+          unzip -j -o android/app/build/outputs/apk/release/app-release.apk 'assets/ggml-hexagon/*' -d out || true
+          rm -f out/librnllama.so out/librnllama_jni.so
+          curl -fsSL -o out/stories260K.gguf https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf
+          node ci/engine-manifest.mjs out "$REF" "$LLAMA_COMMIT"
+          ls -lh out
+
+      - name: Publish prerelease engine-${{ inputs.llamacpp_ref }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: engine-${{ inputs.llamacpp_ref }}
+          name: "Engine llama.cpp ${{ inputs.llamacpp_ref }}"
+          prerelease: true
+          files: out/*
+          body: |
+            Updatable on-device engine for waidrin-mobile (llama.cpp ${{ inputs.llamacpp_ref }}, llama.rn wrappers rebuilt with the app's NDK / React Native).
+            Install it from the app: Settings → Model / Engine → Engine versions. Files are hashed (sha256) and the manifest is signed (Ed25519).
