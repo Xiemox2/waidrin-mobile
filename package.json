@@ -50,6 +50,7 @@
     "@types/lodash": "^4.17.28",
     "@types/react": "~19.2.2",
     "@types/three": "^0.180.0",
+    "patch-package": "^8.0.1",
     "three": "^0.180.0",
     "tsx": "^4.23.15",
     "typescript": "~5.9.2"
