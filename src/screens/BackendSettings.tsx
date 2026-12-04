@@ -6,6 +6,7 @@ import { activateBackend, getDeviceBackend } from "../backends";
 import { getRuntime } from "../backends/device/registry";
 import { deleteModel, downloadModel, formatSize, importModel, listModels, type ModelFile } from "../backends/device/models";
 import { createHttpBackendFor } from "../backends/http";
+import { confirmDestructive } from "../components/confirm";
 import { Button, Card, Field, Label, Muted, NumberField, Segmented, Toggle, styles } from "../components/ui";
 import { saveSecret, type SecretId, useSecrets } from "../settings/secrets";
 import {
@@ -13,6 +14,7 @@ import {
   type HttpBackendConfig,
   LAN_PRESET_DEFAULTS,
   type LanPreset,
+  type LoraConfig,
   useSettings,
 } from "../settings/store";
 import { colors } from "../theme";
@@ -166,6 +168,109 @@ function HttpConfigEditor({ kind }: { kind: SecretId }) {
   );
 }
 
+/** Text LoRA adapters (GGUF) for the on-device model. */
+function LoraEditor() {
+  const { t } = useTranslation();
+  const loras = useSettings((s) => s.device.loras);
+  const update = useSettings((s) => s.update);
+  const [files, setFiles] = useState<ModelFile[]>([]);
+  const [url, setUrl] = useState("");
+  const [progress, setProgress] = useState<number | null>(null);
+  const [error, setError] = useState("");
+
+  const setLoras = (next: LoraConfig[]) => update((s) => ({ device: { ...s.device, loras: next } }));
+
+  const refresh = async () => {
+    try {
+      const list = await listModels("loras");
+      setFiles(list);
+      // Drop configs whose file is gone.
+      const uris = new Set(list.map((f) => f.uri));
+      const current = useSettings.getState().device.loras;
+      if (current.some((l) => !uris.has(l.uri))) setLoras(current.filter((l) => uris.has(l.uri)));
+    } catch (e) {
+      setError(errorText(e, t("common.unknownError")));
+    }
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run once
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  const configFor = (f: ModelFile): LoraConfig => loras.find((l) => l.uri === f.uri) ?? { uri: f.uri, name: f.name, scale: 1, enabled: false };
+  const patch = (f: ModelFile, p: Partial<LoraConfig>) => {
+    const others = loras.filter((l) => l.uri !== f.uri);
+    setLoras([...others, { ...configFor(f), ...p }]);
+  };
+
+  return (
+    <View style={{ marginTop: 8 }}>
+      <Label>{t("lora.title")}</Label>
+      <Muted>{t("lora.help")}</Muted>
+      {files.length === 0 && <Muted>{t("lora.none")}</Muted>}
+      {files.map((f) => {
+        const c = configFor(f);
+        return (
+          <Card key={f.uri} style={{ padding: 10, marginTop: 6 }}>
+            <Toggle label={`${f.name} (${formatSize(f.size)})`} value={c.enabled} onChange={(enabled) => patch(f, { enabled })} />
+            <NumberField
+              key={`${f.uri}-${c.scale}`}
+              label={t("lora.scale")}
+              float
+              value={c.scale}
+              onChange={(scale) => patch(f, { scale: Math.max(-4, Math.min(4, scale)) })}
+            />
+            <Button
+              title={t("backend.deviceDelete")}
+              variant="ghost"
+              onPress={() =>
+                confirmDestructive(t("backend.deviceDelete"), t("lora.deleteConfirm", { name: f.name }), async () => {
+                  setLoras(loras.filter((l) => l.uri !== f.uri));
+                  await deleteModel(f.uri);
+                  refresh();
+                })
+              }
+            />
+          </Card>
+        );
+      })}
+      <Field label={t("lora.download")} value={url} onChangeText={setUrl} placeholder="https://huggingface.co/.../resolve/main/lora.gguf" />
+      <Button
+        title={progress !== null ? t("backend.deviceDownloading", { progress }) : t("backend.deviceDownload")}
+        variant="secondary"
+        disabled={!url.trim() || progress !== null}
+        onPress={async () => {
+          setError("");
+          setProgress(0);
+          try {
+            await downloadModel(url.trim(), (fraction) => setProgress(Math.round(fraction * 100)), "loras").promise;
+            setUrl("");
+          } catch (e) {
+            setError(errorText(e, t("common.unknownError")));
+          } finally {
+            setProgress(null);
+            refresh();
+          }
+        }}
+      />
+      <Button
+        title={t("lora.import")}
+        variant="secondary"
+        onPress={async () => {
+          try {
+            await importModel("loras");
+          } catch (e) {
+            setError(errorText(e, t("common.unknownError")));
+          }
+          refresh();
+        }}
+      />
+      {error ? <Text style={{ color: colors.red }}>{error}</Text> : null}
+    </View>
+  );
+}
+
 function DeviceConfigEditor() {
   const { t } = useTranslation();
   const device = useSettings((s) => s.device);
@@ -232,7 +337,18 @@ function DeviceConfigEditor() {
     setMessage(null);
     try {
       await getDeviceBackend().ensureLoaded();
-      setMessage({ ok: true, text: t("backend.deviceLoaded") });
+      const mi = getDeviceBackend().modelInfo();
+      const details = mi
+        ? [
+            mi.description || mi.architecture,
+            mi.expertCount > 0 ? t("moe.detected", { count: mi.expertCount, used: mi.expertUsedCount }) : "",
+            mi.loras > 0 ? `LoRA × ${mi.loras}` : "",
+            mi.devices.length ? mi.devices.join(", ") : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "";
+      setMessage({ ok: true, text: details ? `${t("backend.deviceLoaded")} — ${details}` : t("backend.deviceLoaded") });
     } catch (error) {
       setMessage({ ok: false, text: errorText(error, t("common.unknownError")) });
     } finally {
@@ -318,6 +434,19 @@ function DeviceConfigEditor() {
         onChange={(temperature) => set({ temperature })}
       />
       <Toggle label={t("backend.deviceUseHtp")} value={device.useHtp} onChange={(useHtp) => set({ useHtp })} />
+
+      <Label>{t("moe.title")}</Label>
+      <Muted>{t("moe.help")}</Muted>
+      <View style={{ height: 6 }} />
+      <NumberField
+        label={t("moe.nCpuMoe")}
+        value={device.nCpuMoe}
+        onChange={(nCpuMoe) => set({ nCpuMoe: Math.max(0, Math.min(200, Math.round(nCpuMoe))) })}
+      />
+      <Toggle label={t("moe.useMmap")} value={device.useMmap} onChange={(useMmap) => set({ useMmap })} />
+
+      <LoraEditor />
+      <View style={{ height: 8 }} />
 
       <Text style={[styles.text, { marginBottom: 6 }]}>{loaded ? t("backend.deviceLoaded") : t("backend.deviceNotLoaded")}</Text>
       <Button

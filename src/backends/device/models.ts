@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// GGUF model files stored in the app's private documents folder.
+// GGUF model files (and, since Phase 2, GGUF LoRA adapters) stored in the app's private
+// documents folder: models/ and loras/.
 
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
@@ -10,17 +11,19 @@ export interface ModelFile {
   size: number;
 }
 
-const modelsDir = () => `${FileSystem.documentDirectory}models/`;
+export type GgufFolder = "models" | "loras";
 
-async function ensureDir(): Promise<string> {
-  const dir = modelsDir();
+const folderDir = (folder: GgufFolder) => `${FileSystem.documentDirectory}${folder}/`;
+
+async function ensureDir(folder: GgufFolder = "models"): Promise<string> {
+  const dir = folderDir(folder);
   const info = await FileSystem.getInfoAsync(dir);
   if (!info.exists) await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
   return dir;
 }
 
-export async function listModels(): Promise<ModelFile[]> {
-  const dir = await ensureDir();
+export async function listModels(folder: GgufFolder = "models"): Promise<ModelFile[]> {
+  const dir = await ensureDir(folder);
   const names = await FileSystem.readDirectoryAsync(dir);
   const files: ModelFile[] = [];
   for (const name of names.filter((n) => n.toLowerCase().endsWith(".gguf"))) {
@@ -37,10 +40,10 @@ function fileNameFromUrl(url: string): string {
   return name.replace(/[^\w.\-]+/g, "_");
 }
 
-export function downloadModel(url: string, onProgress: (fraction: number) => void) {
+export function downloadModel(url: string, onProgress: (fraction: number) => void, folder: GgufFolder = "models") {
   let task: FileSystem.DownloadResumable | null = null;
   const promise = (async () => {
-    const dir = await ensureDir();
+    const dir = await ensureDir(folder);
     const target = dir + fileNameFromUrl(url);
     task = FileSystem.createDownloadResumable(url, `${target}.part`, {}, (p) => {
       if (p.totalBytesExpectedToWrite > 0) onProgress(p.totalBytesWritten / p.totalBytesExpectedToWrite);
@@ -61,11 +64,11 @@ export function downloadModel(url: string, onProgress: (fraction: number) => voi
   };
 }
 
-export async function importModel(): Promise<string | null> {
+export async function importModel(folder: GgufFolder = "models"): Promise<string | null> {
   const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: "*/*" });
   if (result.canceled || !result.assets?.[0]) return null;
   const asset = result.assets[0];
-  const dir = await ensureDir();
+  const dir = await ensureDir(folder);
   let name = (asset.name || "model.gguf").replace(/[^\w.\-]+/g, "_");
   if (!name.toLowerCase().endsWith(".gguf")) name += ".gguf";
   const target = dir + name;

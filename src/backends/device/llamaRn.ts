@@ -4,10 +4,16 @@
 // "Updatable llama.cpp": the llama.cpp version is the one bundled in the llama.rn
 // package. Updating it means bumping `llama.rn` in package.json and rebuilding the APK
 // (CI does this automatically). The runtime interface allows swapping in another build.
+//
+// Phase 2:
+// - text LoRA adapters (GGUF) via `applyLoraAdapters` / `removeLoraAdapters`, each with a scale;
+//   changing only the LoRAs does not reload the model.
+// - MoE models (Qwen3-30B-A3B, OLMoE, Granite MoE...) load like any GGUF; `n_cpu_moe` and
+//   `use_mmap` are exposed, and the expert count is read from the GGUF metadata.
 
 import { BackendAbortError, BaseBackend, type GenerationRequest, type StructuredOutputMode } from "@waidrin/engine";
 import type { DeviceBackendConfig } from "../../settings/store";
-import type { OnDeviceBackend, OnDeviceRuntime, RuntimeInfo } from "./types";
+import type { DeviceModelInfo, OnDeviceBackend, OnDeviceRuntime, RuntimeInfo } from "./types";
 
 // biome-ignore lint/suspicious/noExplicitAny: lazily loaded native module
 type LlamaModule = any;
@@ -32,6 +38,8 @@ function loadModule(): LlamaModule | null {
 class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
   private context: LlamaContext | null = null;
   private loadedKey = "";
+  private loraKey = "";
+  private info: DeviceModelInfo | null = null;
   private loading: Promise<void> | null = null;
 
   constructor(private readonly getConfig: () => DeviceBackendConfig) {
@@ -57,14 +65,38 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
     return this.context !== null;
   }
 
+  modelInfo(): DeviceModelInfo | null {
+    return this.info;
+  }
+
   private configKey(c: DeviceBackendConfig): string {
-    return [c.modelPath, c.contextLength, c.gpuLayers, c.useHtp, c.threads].join("|");
+    return [c.modelPath, c.contextLength, c.gpuLayers, c.useHtp, c.threads, c.nCpuMoe ?? 0, c.useMmap ?? true].join("|");
+  }
+
+  private activeLoras(c: DeviceBackendConfig): { path: string; scaled: number }[] {
+    return (c.loras ?? []).filter((l) => l.enabled && l.uri).map((l) => ({ path: l.uri, scaled: l.scale }));
+  }
+
+  /** Applies the enabled LoRA adapters if they changed (no model reload needed). */
+  private async syncLoras(config: DeviceBackendConfig): Promise<void> {
+    const ctx = this.context;
+    if (!ctx) return;
+    const loras = this.activeLoras(config);
+    const key = JSON.stringify(loras);
+    if (key === this.loraKey) return;
+    if (this.loraKey && this.loraKey !== "[]") await ctx.removeLoraAdapters();
+    if (loras.length > 0) await ctx.applyLoraAdapters(loras);
+    this.loraKey = key;
+    if (this.info) this.info = { ...this.info, loras: loras.length };
   }
 
   async ensureLoaded(onProgress?: (progress: number) => void): Promise<void> {
     const config = this.getConfig();
     const key = this.configKey(config);
-    if (this.context && this.loadedKey === key) return;
+    if (this.context && this.loadedKey === key) {
+      await this.syncLoras(config);
+      return;
+    }
     if (this.loading) return this.loading;
 
     this.loading = (async () => {
@@ -84,9 +116,15 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
       };
       if (config.threads > 0) params.n_threads = config.threads;
       if (config.useHtp) params.devices = ["HTP*"];
+      // MoE: keep the expert tensors of the first N layers on the CPU (only matters when offloading).
+      if ((config.nCpuMoe ?? 0) > 0) params.n_cpu_moe = config.nCpuMoe;
+      params.use_mmap = config.useMmap ?? true;
 
       this.context = await llama.initLlama(params, onProgress);
       this.loadedKey = key;
+      this.loraKey = "";
+      this.info = readModelInfo(this.context);
+      await this.syncLoras(config);
     })();
 
     try {
@@ -100,6 +138,8 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
     const ctx = this.context;
     this.context = null;
     this.loadedKey = "";
+    this.loraKey = "";
+    this.info = null;
     if (ctx) await ctx.release();
   }
 
@@ -169,6 +209,33 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
       if (!finished) ctx.stopCompletion().catch(() => undefined);
     }
   }
+}
+
+/** Reads model details (incl. Mixture-of-Experts metadata) from a llama.rn context. */
+function readModelInfo(ctx: LlamaContext): DeviceModelInfo {
+  const model = ctx?.model ?? {};
+  const metadata: Record<string, unknown> = model.metadata ?? {};
+  const find = (suffix: string): number | undefined => {
+    for (const [k, v] of Object.entries(metadata)) {
+      if (k.endsWith(suffix)) {
+        const n = Number(v);
+        if (Number.isFinite(n)) return n;
+      }
+    }
+    return undefined;
+  };
+  const arch = typeof metadata["general.architecture"] === "string" ? (metadata["general.architecture"] as string) : "";
+  return {
+    description: String(model.desc ?? ""),
+    architecture: arch,
+    parameters: Number(model.nParams ?? 0),
+    sizeBytes: Number(model.size ?? 0),
+    expertCount: find(".expert_count") ?? 0,
+    expertUsedCount: find(".expert_used_count") ?? 0,
+    gpu: Boolean(ctx?.gpu),
+    devices: Array.isArray(ctx?.devices) ? ctx.devices.map(String) : [],
+    loras: 0,
+  };
 }
 
 export const llamaRnRuntime: OnDeviceRuntime = {

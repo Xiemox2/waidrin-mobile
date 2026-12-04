@@ -17,12 +17,28 @@ export interface RuntimeInfo {
   reason?: string;
 }
 
+export interface DeviceModelInfo {
+  description: string;
+  architecture: string;
+  parameters: number;
+  sizeBytes: number;
+  /** > 0 for Mixture-of-Experts models (from the GGUF metadata `<arch>.expert_count`). */
+  expertCount: number;
+  expertUsedCount: number;
+  gpu: boolean;
+  devices: string[];
+  /** Number of LoRA adapters applied. */
+  loras: number;
+}
+
 export interface OnDeviceBackend extends Backend {
   /** Loads the model if needed. */
   ensureLoaded(onProgress?: (progress: number) => void): Promise<void>;
   /** Frees the model from memory. */
   unload(): Promise<void>;
   isLoaded(): boolean;
+  /** Details of the loaded model, if any. */
+  modelInfo(): DeviceModelInfo | null;
 }
 
 export interface OnDeviceRuntime {
