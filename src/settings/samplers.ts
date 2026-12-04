@@ -4,6 +4,7 @@
 
 import type { DeviceModelInfo } from "../backends/device/types";
 import type { MemorySettings } from "../game/types";
+import { imageAppFor, imageRunsOnPhone } from "../images/apps";
 import type { ImageSettings } from "../images/types";
 import type { VoiceSettings } from "../voice/types";
 import type { BackendKind, DeviceBackendConfig, HttpBackendConfig, LanBackendConfig, SamplerSettings } from "./store";
@@ -68,11 +69,11 @@ export function backendUnused(kind: BackendKind, config: HttpBackendConfig | Lan
   return u;
 }
 
-export function imageUnused(s: ImageSettings): Unused {
+export function imageUnused(s: ImageSettings, textOnDevice = false): Unused {
   const u: Unused = {};
   if (s.backend !== "a1111") {
-    u.model = "unused.imgModel";
-    u.loras = "unused.imgLoras";
+    if (s.backend !== "nightmare") u.model = "unused.imgModel";
+    u.loras = s.backend === "nightmare" ? "unused.nmLoras" : "unused.imgLoras";
     u.scale = "unused.imgScale";
     u.upscaler = u.scale;
   }
@@ -87,6 +88,19 @@ export function imageUnused(s: ImageSettings): Unused {
   if (s.backend === "device") {
     for (const k of ["model", "loras", "scale", "upscaler", "steps", "cfg", "sampler", "seed", "negativePrompt"]) u[k] = "unused.imgDevice";
   }
+  // v0.4.1: orchestration options (apps.ts / orchestrator.ts).
+  if (!imageAppFor(s.backend)) {
+    u.autoOpenApp = "unused.notPhoneApp";
+    u.returnToApp = u.autoOpenApp;
+    u.waitTimeoutSec = u.autoOpenApp;
+  } else if (!s.autoOpenApp) u.returnToApp = "unused.autoOpenOff";
+  if (!imageRunsOnPhone(s)) {
+    u.releaseTextModel = "unused.imageNotOnPhone";
+    u.reloadMode = u.releaseTextModel;
+  } else if (!textOnDevice) {
+    u.releaseTextModel = "unused.textNotOnDevice";
+    u.reloadMode = u.releaseTextModel;
+  } else if (!s.releaseTextModel) u.reloadMode = "unused.releaseOff";
   return u;
 }
 

@@ -282,7 +282,8 @@ test("settings: sampler params and the red dot for unused options", () => {
   assert.ok(ld.loras && ld.scale && !ld.steps);
   const api = imageUnused({ ...DEFAULT_IMAGE_SETTINGS, backend: "openai" });
   assert.ok(api.steps && api.negativePrompt);
-  assert.deepEqual(imageUnused({ ...DEFAULT_IMAGE_SETTINGS, backend: "a1111" }), {});
+  const webui = imageUnused({ ...DEFAULT_IMAGE_SETTINGS, backend: "a1111" });
+  for (const k of ["model", "loras", "scale", "upscaler", "steps", "cfg", "sampler", "seed", "negativePrompt"]) assert.equal(webui[k], undefined, k);
   assert.ok(voiceUnused(DEFAULT_VOICE_SETTINGS).ttsUrl && !voiceUnused(DEFAULT_VOICE_SETTINGS).systemVoice);
   assert.ok(memoryUnused({ ...DEFAULT_MEMORY_SETTINGS, autoConsolidate: false }).consolidateEvery);
   assert.deepEqual(memoryUnused(DEFAULT_MEMORY_SETTINGS), {});

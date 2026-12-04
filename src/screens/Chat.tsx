@@ -24,6 +24,7 @@ function StoryImage({ kind, subject, onGenerate }: { kind: "scene" | "character"
   const saveId = useRuntime((s) => s.currentSaveId);
   const enabled = useSettings((s) => s.images.enabled);
   const queue = useImageQueue((s) => s.running);
+  const stage = useImageQueue((s) => s.stage);
   const img = [...(images ?? [])].reverse().find((i) => i.kind === kind && i.subject === subject);
   if (img && saveId) {
     return (
@@ -37,7 +38,7 @@ function StoryImage({ kind, subject, onGenerate }: { kind: "scene" | "character"
   if (!enabled) return null;
   return (
     <Pressable onPress={onGenerate} style={{ marginTop: 6 }}>
-      <Text style={{ color: colors.gold, fontSize: 13 }}>{queue === subject ? `⏳ ${t("images.generating")}` : `🖼 ${t("images.generate")}`}</Text>
+      <Text style={{ color: colors.gold, fontSize: 13 }}>{queue === subject ? `⏳ ${stage && stage !== "generating" ? t(`images.stage_${stage}`) : t("images.generating")}` : `🖼 ${t("images.generate")}`}</Text>
     </Pressable>
   );
 }
