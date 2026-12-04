@@ -5,7 +5,7 @@ Hecho con React Native + Expo. En español y en inglés desde el inicio.
 
 > Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
-Estado: **v0.6.0** (Fase 5: modo director, agentes avanzados, editor de lorebook, temas, plugins, multijugador LAN básico, imágenes en red, copias automáticas y compresión de memoria), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
+Estado: **v0.6.1** (Fase 5: modo director, agentes avanzados, editor de lorebook, temas, plugins, multijugador LAN básico, imágenes en red, copias automáticas y compresión de memoria; v0.6.1: herramientas forzadas y /comandos, avatar 3D VRM con modo compañero y memoria persistente de chats), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
 
 [English below](#english)
 
@@ -37,6 +37,31 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 - **Embebido:** llama.cpp corre dentro de la app. Un *registro de runtimes* (`src/backends/device/registry.ts`) permite agregar otros después (otra compilación de llama.cpp, QNN/Hexagon, etc.).
 
 **llama.cpp actualizable:** la versión de llama.cpp es la que trae el paquete `llama.rn`. Para actualizarla se cambia la versión en `package.json` y GitHub Actions compila un APK nuevo. La versión exacta se ve en *Ajustes → Motor de IA → En el teléfono*.
+
+## v0.6.1: herramientas forzadas, avatar 3D (VRM) y memoria de chats
+
+- **Herramientas: Auto / Obligatorio / Esta herramienta…** (ajustes del chat y ☰ → Memoria vectorial / herramientas para el modo juego). Con un modo forzado, el modelo debe llamar a una herramienta en su primer paso: `tool_choice` en las API, y un esquema que solo permite la llamada en el modo JSON y en el teléfono.
+- **Comandos directos**: `/calc 2+2`, `/wiki Mérida`, `/date`… ejecutan la herramienta sin el modelo. En Chat el resultado queda en la conversación; en el juego va a la próxima narración.
+- El aviso «agente sin herramientas» lleva botones para abrir ☰ → Herramientas e instalar los ejemplos.
+- **Avatar 3D (VRM) estilo compañero**:
+  - Se importa un `.vrm` por card (editor de cards) o por personaje de la partida (☰ → Novela visual; va en el ZIP).
+  - Se dibuja con three.js + three-vrm en un WebView, sin internet.
+  - Las etiquetas `[expr:]` mueven las expresiones VRM (happy / angry / sad / relaxed / surprised) y las `[anim:]` los gestos (nod, shake, jump, tremble, bow, lean, wave).
+  - Respira, parpadea y mira alrededor. Mueve la boca mientras llega el texto y hace visemas aproximados (a partir del texto) mientras la voz lee.
+  - **Modo compañero** a pantalla completa en Chat / Agente (botón ✦), con busto o cuerpo entero.
+- **Memoria persistente de chats** (☰ → Memoria de chats):
+  - Guarda datos sobre ti y, por personaje, lo que pasó entre ustedes.
+  - El modelo los extrae cada N mensajes y al salir del chat, con JSON corto y gramática (apto para 1B). Se deduplican y entran en el prompt dentro de un presupuesto.
+  - Se pueden ver, editar, fijar (★), borrar y pausar, y hay un interruptor «No recordar este chat».
+  - Viaja en el ZIP y en la sincronización LAN.
+
+### Límites honestos de la v0.6.1
+- Nada se probó en un teléfono.
+- El visor 3D se probó en Chrome de escritorio con un modelo VRM 1.0 de ejemplo (carga, expresiones, boca, saludo, busto / cuerpo entero), pero no en el WebView de Android. Si un modelo no carga, se muestra el avatar 2D.
+- La sincronía de labios es aproximada (a partir del texto y de la velocidad de la voz, no del audio).
+- Live2D sigue pendiente.
+- La memoria de chats elige los datos por palabras clave y por recencia (aún no usa embeddings). Cada extracción es una petición extra al modelo.
+- La corrección de plantillas / tokens de parada queda en pausa, como pidió el usuario.
 
 ## v0.6.0: Fase 5
 
@@ -285,6 +310,7 @@ tests/phase2.test.ts  pruebas unitarias de memoria, lorebook, cards, partidas y 
 tests/phase3.test.ts  pruebas de cards en lote, manifiestos de herramientas, agente (servidor falso) y chats
 tests/v04.test.ts     pruebas de la Fase 3: ZIP, ramas, chats de grupo, ajustes/punto rojo, imágenes y voz
 tests/v041.test.ts    pruebas de la orquestación con Local Dream / Nightmare (simulaciones) y del backend de Nightmare
+tests/v061.test.ts    pruebas de la v0.6.1: herramientas forzadas, /comandos, mapeo VRM, visemas, gestos y memoria de chats
 tests/v06.test.ts     pruebas de la Fase 5: director, compresión, copias, editor de lorebook, búsqueda de imágenes, agente, plugins, multijugador y temas
 tests/v051.test.ts    pruebas de la v0.5.1: etiquetas del avatar en streaming y puerta de las herramientas
 tests/v05.test.ts     pruebas de la Fase 4: World Info, RAG, herramientas, novela visual, exportar cards y protocolo de sincronización
@@ -335,6 +361,25 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 - The API key is stored in `expo-secure-store`.
 - ES/EN UI, using Spanish when the device language is Spanish, plus a separate story-language setting.
 - A GitHub Actions workflow that builds a release APK with `expo prebuild` + `gradlew assembleRelease`, without EAS.
+
+**v0.6.1 adds:**
+- **Tool choice**: Auto / Required / This tool (OpenAI `tool_choice`; a call-only schema in JSON mode and on device), for chats and the game's research step.
+- **Direct tool commands**: `/calc 2+2`, `/wiki Mérida` run a tool without the model. The result is kept in the chat, or used in the next narration in the game.
+- Shortcuts from the "no tools" notice to ☰ → Tools and to install the examples.
+- **3D VRM avatar** (three.js + @pixiv/three-vrm in a WebView, offline):
+  - Expressions from `[expr:]` tags, gestures from `[anim:]` tags.
+  - Idle breathing, blinking and gaze; mouth flaps while text streams, plus approximate text-based visemes during TTS.
+  - A full-screen **companion mode** in Chat/Agent.
+  - Per-card `.vrm`, or per game character (travels in the ZIP).
+- **Persistent chat memory**:
+  - User facts and per-character relationship facts, extracted every N messages and at the end of a chat (short JSON with a grammar, fine for 1B models), deduplicated and injected within a budget.
+  - Can be edited, pinned, deleted or paused (also "don't remember this chat").
+  - Included in the ZIP and LAN sync.
+- **Honest limits:**
+  - Nothing was tested on a phone; the 3D viewer was only verified in desktop Chrome with a sample VRM 1.0 model.
+  - Lip sync is approximate.
+  - Live2D is pending, and memory selection is keyword/recency based (no embeddings yet).
+  - The chat-template/stop-token fix is on hold, per the user.
 
 **v0.6.0 (Phase 5) adds:**
 - **Director Mode** (on by default): a private ~1k-token plan (arcs, tensions, goals, next beats, secrets), refreshed every N turns and at turning points (new place / character / major event), injected only into the narration prompt within its budget, never shown except in Debug, saved in the game ZIP (`director.json`) and LAN sync.

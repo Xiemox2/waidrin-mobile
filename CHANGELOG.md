@@ -2,6 +2,44 @@
 
 Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
+## v0.6.1 — Fase 5 (ampliación): herramientas forzadas, avatar 3D VRM, memoria de chats
+
+### Nuevo
+- **Herramientas en Chat / Agente**:
+  - **Selector de herramientas** en los ajustes del chat y en el modo juego: Auto / Obligatorio / Esta herramienta…, que fuerza la llamada en el primer paso.
+    - En las API compatibles con OpenAI se envía `tool_choice` (`"required"` o `{type: "function", …}`).
+    - En el teléfono se usa `tool_choice: "required"` con solo la herramienta elegida.
+    - En el modo JSON se usa un esquema cuya única acción posible es `call_tool`.
+  - **Comandos directos** de herramientas: `/calc`, `/wiki`, `/date`, `/fetch`, el nombre de la herramienta o un prefijo único. El texto va al primer parámetro de texto, `lang` toma el idioma de la interfaz y también se puede escribir un objeto JSON.
+    - En Chat se guardan la llamada, el resultado y una respuesta visible.
+    - En el juego, el resultado entra en la próxima narración (solo si las herramientas están activadas en esa partida).
+  - Botones «Abrir ☰ → Herramientas» e «Instalar las herramientas de ejemplo» en el aviso «el agente no tiene herramientas».
+- **Avatar 3D (VRM)**:
+  - **Visor**: three.js r180 + @pixiv/three-vrm 3.4 empaquetados en una página (`vrm-viewer/`, `npm run build:vrm`) dentro de `react-native-webview`, sin red.
+  - **Importar `.vrm`**: por card (editor de cards) o por personaje de la partida (☰ → Novela visual, botón «3D»; se guarda como imagen de tipo `vrm`, así que va en el ZIP y en la sincronización).
+  - **Expresiones**: las expresiones de la app (28 emociones y nombres en español) se convierten en pesos de happy / angry / sad / relaxed / surprised.
+  - **Gestos**: nod, shake, jump, tremble, bow, lean y el nuevo **wave**, animados con huesos.
+  - **En reposo**: respira, parpadea y dirige la mirada.
+  - **Boca**: se mueve mientras llega el texto, con visemas aproximados (aa / ih / ou / ee / oh a partir del texto y de la velocidad de la voz) mientras se lee en voz alta.
+  - **Modo compañero** a pantalla completa en Chat / Agente (botón ✦): avatar, subtítulos, dictado, envío y cambio entre busto y cuerpo entero.
+  - Interruptor «Usar avatares 3D» (☰ → Novela visual). Si el modelo falla, se vuelve al 2D.
+- **Memoria persistente de chats** (☰ → Memoria de chats):
+  - Datos del usuario y, por personaje (por nombre), lo que pasó y la relación. Se comparten entre todos los chats.
+  - **Extracción**: cada N mensajes (6 por defecto) y al salir del chat, con un JSON corto (≤ 4 datos de ≤ 160 caracteres) restringido por esquema, apto para 1B.
+  - **Deduplicación** por similitud. Como máximo 80 datos por lista.
+  - **Inyección**: datos fijados, luego por palabras clave del contexto y luego por recencia, dentro del presupuesto (350 tokens por defecto).
+  - **Pantalla**: ver, editar, fijar, borrar, añadir, olvidar un personaje u olvidarlo todo, y pausar. En cada chat: «No recordar este chat» y «Recordar ahora».
+  - **ZIP / sincronización**: va en el ZIP (`chat-memory.json`: la memoria del usuario y la de los personajes cuyas cards están en la partida) y en la sincronización LAN; al importar se fusiona sin duplicados.
+- Pruebas nuevas: `tests/v061.test.ts`.
+
+### Límites
+- **Nada se probó en un teléfono.**
+- **Visor VRM:** se comprobó en Chrome de escritorio (headless, SwiftShader) con un modelo de ejemplo VRM 1.0: carga, brazos en reposo, expresiones, visemas, saludo y encuadre. No se probó en el WebView de Android. Los modelos grandes (> 50 MB) pueden tardar o fallar en cargar.
+- **Labios:** la sincronía es aproximada (texto y velocidad), no a partir del audio.
+- **Live2D:** pendiente.
+- **Memoria de chats:** usa palabras clave y recencia, no embeddings; cada extracción es una petición extra.
+- **Plantillas / tokens de parada:** la corrección del chat template y de los tokens de parada (OLMoE) está en pausa por decisión del usuario y no se incluye.
+
 ## v0.6.0 — Fase 5 (modo director, agentes avanzados, editor de lorebook, temas, plugins, multijugador LAN, imágenes en red, copias automáticas, compresión de memoria)
 
 ### Nuevo

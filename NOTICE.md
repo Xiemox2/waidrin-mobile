@@ -23,4 +23,6 @@ Under AGPL section 13, if you offer this program to users over a network, you mu
 offer them its source code: https://github.com/Xiemox2/waidrin-mobile
 
 Third-party components (each under its own license) include React Native and Expo (MIT),
-llama.rn (MIT), llama.cpp / ggml (MIT), zod, immer, zustand, lodash, i18next (MIT).
+llama.rn (MIT), llama.cpp / ggml (MIT), zod, immer, zustand, lodash, i18next (MIT),
+react-native-webview (MIT), and — bundled into the 3D avatar viewer — three.js (MIT) and
+@pixiv/three-vrm (MIT).
