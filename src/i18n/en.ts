@@ -982,6 +982,21 @@ const en = {
     waidrinSource: "Original Waidrin (GitHub)",
     llama: "On-device inference: llama.cpp via llama.rn (MIT).",
   },
+  toolChoice: {
+    label: "Tools",
+    auto: "Auto",
+    required: "Required",
+    one: "This tool…",
+    noTools: "No tool is enabled.",
+    hint_auto: "The model decides whether to use a tool.",
+    hint_required: "The model must call a tool before answering (first step only).",
+    hint_one: "The model must call the chosen tool before answering (first step only).",
+    commandsHint: "Tip: type /calc 2+2 or /wiki Mérida to run a tool directly, without the model.",
+    openTools: "Open ☰ → Tools",
+    installExamples: "Install the example tools",
+    gameOff: "Tools are off for this game. Turn them on in ☰ → Vector memory / tools.",
+    gameNext: "The result will be used in the next narration.",
+  },
 };
 
 export default en;

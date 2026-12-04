@@ -149,7 +149,7 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
 
   /** Chat / Agent mode: llama.rn formats `tools` with the model's Jinja template and parses tool calls. */
   async chatCompletion(
-    request: { messages: unknown[]; tools?: unknown[]; jsonSchema?: Record<string, unknown> },
+    request: { messages: unknown[]; tools?: unknown[]; jsonSchema?: Record<string, unknown>; toolChoice?: unknown },
     onText: (visibleText: string) => void,
     signal: AbortSignal,
   ) {
@@ -162,7 +162,7 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
   }
 
   private async chatCompletionInner(
-    request: { messages: unknown[]; tools?: unknown[]; jsonSchema?: Record<string, unknown> },
+    request: { messages: unknown[]; tools?: unknown[]; jsonSchema?: Record<string, unknown>; toolChoice?: unknown },
     onText: (visibleText: string) => void,
     signal: AbortSignal,
   ): Promise<{ content: string; toolCalls: { id?: string; name: string; arguments: string }[] }> {
@@ -179,7 +179,8 @@ class LlamaRnBackend extends BaseBackend implements OnDeviceBackend {
     };
     if (request.tools && request.tools.length > 0) {
       params.tools = request.tools;
-      params.tool_choice = "auto";
+      // v0.6.1: a forced choice → "required" (a named tool arrives as the only tool offered).
+      params.tool_choice = request.toolChoice && request.toolChoice !== "auto" ? "required" : "auto";
     }
     if (request.jsonSchema) {
       params.response_format = { type: "json_schema", json_schema: { strict: true, schema: request.jsonSchema } };

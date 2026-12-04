@@ -9,11 +9,13 @@ import { confirmDestructive, errorMessage } from "../components/confirm";
 import { Button, Card, Field, Heading, Label, Muted, NumberField, Segmented, Toggle, styles } from "../components/ui";
 import { gameToolsOn } from "../chat/toolsGate";
 import { ToolsToggle } from "../components/ToolsToggle";
+import { ToolChoicePicker } from "../components/ToolChoicePicker";
+import { gameCommandTools } from "../game/gameTools";
 import { updateExtras, useGameExtras, useRuntime } from "../game/store";
 import { embeddingsLoaded, unloadEmbeddings } from "../rag/embedder";
 import { reindexCurrentGame, searchMemory, useRag } from "../rag/service";
 import { type RagSettings, SUGGESTED_EMBEDDING_MODELS } from "../rag/types";
-import { type GameToolsSettings, useSettings } from "../settings/store";
+import { type GameToolsSettings, type GameToolsSettingsChoice, useSettings } from "../settings/store";
 import { colors, spacing } from "../theme";
 
 export default function VectorMemory() {
@@ -33,7 +35,7 @@ export default function VectorMemory() {
   const [working, setWorking] = useState(false);
 
   const setRag = (patch: Partial<RagSettings>) => update((s) => ({ ...s, rag: { ...s.rag, ...patch } }));
-  const setTools = (patch: Partial<GameToolsSettings>) => update((s) => ({ ...s, gameTools: { ...s.gameTools, ...patch } }));
+  const setTools = (patch: Partial<GameToolsSettings & GameToolsSettingsChoice>) => update((s) => ({ ...s, gameTools: { ...s.gameTools, ...patch } }));
   const refresh = () => listModels("embeddings").then(setModels).catch(() => setModels([]));
   useEffect(() => {
     refresh();
@@ -206,6 +208,7 @@ export default function VectorMemory() {
         <Muted>{t("toolsWarning.thisGameHint")}</Muted>
         <Toggle label={t("gameTools.builtins")} value={tools.builtins} onChange={(builtins) => setTools({ builtins })} />
         <Toggle label={t("gameTools.installed")} value={tools.installed} onChange={(installed) => setTools({ installed })} />
+        <ToolChoicePicker value={tools.toolChoice} onChange={(toolChoice) => setTools({ toolChoice })} tools={gameCommandTools()} />
         <NumberField label={t("gameTools.maxSteps")} value={tools.maxSteps} onChange={(maxSteps) => setTools({ maxSteps: Math.max(1, Math.min(5, maxSteps)) })} />
         {toolNotesError ? <Text style={{ color: colors.red }}>{t("gameTools.lastError", { error: toolNotesError })}</Text> : null}
       </Card>

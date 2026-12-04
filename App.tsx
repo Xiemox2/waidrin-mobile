@@ -2,6 +2,7 @@
 // Waidrin Mobile — React Native frontend for the Waidrin engine.
 // Roadmap by Xiemox2 (detailed with Grok). Built and developed by Hern, a Grok Bot, for Xiemox2.
 
+import { useNav } from "./src/navigation";
 import "./src/i18n";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { abort, back, getState, hydrateState, isAbortError, setStateStorage, useStateStore } from "@waidrin/engine";
@@ -106,6 +107,13 @@ function Main() {
   const { t } = useTranslation();
   const [ready, setReady] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
+  // v0.6.1: screens can ask for another panel (e.g. the "no tools" notice → Tools).
+  const navSeq = useNav((s) => s.seq);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: react to new requests only
+  useEffect(() => {
+    const req = useNav.getState().request;
+    if (req) setPanel(req as Panel);
+  }, [navSeq]);
   const [overlay, setOverlay] = useState<{ title: string; message: string; tokens: number } | null>(null);
   const [error, setError] = useState<{ message: string; retry?: () => void } | null>(null);
   const view = useStateStore((s) => s.view);

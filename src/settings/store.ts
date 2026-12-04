@@ -27,6 +27,11 @@ export interface GameToolsSettings {
   /** Also the installed tools (☰ → Tools). */
   installed: boolean;
 }
+export interface GameToolsSettingsChoice {
+  /** v0.6.1: force a tool call in the research step ("auto" = the model decides). */
+  toolChoice?: import("../chat/toolCommands").ToolChoice;
+}
+
 export const DEFAULT_GAME_TOOLS: GameToolsSettings = { enabled: false, confirmedAt: 0, maxSteps: 2, builtins: true, installed: false };
 
 /** v0.5: visual novel mode. */
@@ -155,7 +160,7 @@ export interface SettingsState {
   /** v0.5: RAG / vector memory. */
   rag: RagSettings;
   /** v0.5: tools in game mode (a research step before the narration). */
-  gameTools: GameToolsSettings;
+  gameTools: GameToolsSettings & GameToolsSettingsChoice;
   /** v0.5: visual novel mode. */
   vn: VnSettings;
   avatar: AvatarSettings;

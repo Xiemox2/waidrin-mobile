@@ -44,7 +44,7 @@ export interface OnDeviceBackend extends Backend {
    * through the model's Jinja chat template, optional JSON schema).
    */
   chatCompletion(
-    request: { messages: unknown[]; tools?: unknown[]; jsonSchema?: Record<string, unknown> },
+    request: { messages: unknown[]; tools?: unknown[]; jsonSchema?: Record<string, unknown>; toolChoice?: unknown },
     onText: (visibleText: string) => void,
     signal: AbortSignal,
   ): Promise<{ content: string; toolCalls: { id?: string; name: string; arguments: string }[] }>;

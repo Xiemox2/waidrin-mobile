@@ -7,6 +7,7 @@
 //   or {"action":"respond","response":"…"}.
 
 import { parseJsonLoose } from "@waidrin/engine";
+import { forcedInstruction, forcedJsonSchema, isForced, type ToolChoice, toolsForChoice } from "./toolCommands";
 import { type ToolManifest, toOpenAITools } from "./tools";
 import { type ChatTransport, newCallId, type WireMessage } from "./transport";
 import type { ChatMessage, ToolCall } from "./types";
@@ -28,6 +29,8 @@ export interface AgentOptions {
   onUpdate?: (produced: ChatMessage[], streaming: string) => void;
   signal: AbortSignal;
   makeId?: () => string;
+  /** v0.6.1: force a tool call on the first step ("auto" = the model decides). */
+  toolChoice?: ToolChoice;
 }
 
 let idCounter = 0;
@@ -110,8 +113,15 @@ export async function runAgentTurn(o: AgentOptions): Promise<ChatMessage[]> {
   for (let step = 0; ; step++) {
     if (o.signal.aborted) throw Object.assign(new Error("Aborted"), { name: "AbortError" });
     const toolsAllowed = useTools && step < o.maxSteps;
+    // v0.6.1: a forced choice applies to the first step only (then the model answers normally).
+    const forced = toolsAllowed && step === 0 && isForced(o.toolChoice);
+    const stepTools = forced ? toolsForChoice(o.tools, o.toolChoice) : o.tools;
     const wire = toWire(
-      toolsAllowed || !useTools ? system : `${system}\n\nDo not use any more tools; answer the user now.`,
+      forced
+        ? `${system}\n\n${forcedInstruction(stepTools)}`
+        : toolsAllowed || !useTools
+          ? system
+          : `${system}\n\nDo not use any more tools; answer the user now.`,
       [...o.history, ...produced],
       useTools ? o.mode : "native",
     );
@@ -119,8 +129,9 @@ export async function runAgentTurn(o: AgentOptions): Promise<ChatMessage[]> {
     const result = await o.transport.complete(
       {
         messages: wire,
-        tools: toolsAllowed && o.mode === "native" ? toOpenAITools(o.tools) : undefined,
-        jsonSchema: jsonMode ? jsonModeSchema(o.tools) : undefined,
+        tools: toolsAllowed && o.mode === "native" ? toOpenAITools(stepTools) : undefined,
+        jsonSchema: jsonMode ? (forced ? forcedJsonSchema(stepTools) : jsonModeSchema(o.tools)) : undefined,
+        toolChoice: forced && o.mode === "native" ? o.toolChoice : undefined,
       },
       (text) => o.onUpdate?.(produced, jsonMode ? "" : text),
       o.signal,

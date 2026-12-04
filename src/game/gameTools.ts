@@ -31,8 +31,43 @@ export async function runAnyTool(tool: ToolManifest, args: unknown, allowNetwork
   return { content: await executeTool(tool, args, { fetch: (u, i) => expoFetch(u, i), locale: getSettings().uiLanguage }) };
 }
 
-/** The research step. Returns notes for the narration prompt ("" if none / failed). */
+// v0.6.1: results of direct tool commands typed in the game ("/wiki Mérida"); they go into
+// the next narration prompt together with (or instead of) the research notes.
+let pendingCommandNotes: string[] = [];
+
+export function addCommandNote(note: string): void {
+  pendingCommandNotes = [...pendingCommandNotes, note].slice(-4);
+}
+
+export function hasCommandNotes(): boolean {
+  return pendingCommandNotes.length > 0;
+}
+
+function takeCommandNotes(): string {
+  const notes = pendingCommandNotes.join("\n\n");
+  pendingCommandNotes = [];
+  return notes;
+}
+
+/** Tools a direct command can run in the game (built-ins + enabled installed tools). */
+export function gameCommandTools(): ToolManifest[] {
+  return [...BUILTIN_TOOLS, ...enabledTools()];
+}
+
+/** The research step (plus any pending tool-command results). */
 export async function researchBeforeNarration(action: string, signal: AbortSignal): Promise<string> {
+  const commands = takeCommandNotes();
+  let research = "";
+  try {
+    research = await researchStep(action, signal);
+  } catch (e) {
+    if (!commands) throw e;
+  }
+  return [commands, research].filter(Boolean).join("\n\n");
+}
+
+/** The research step. Returns notes for the narration prompt ("" if none / failed). */
+async function researchStep(action: string, signal: AbortSignal): Promise<string> {
   const s = getSettings().gameTools;
   if (!gameToolsOn(getExtras().toolsEnabled)) return "";
   const tools = [...(s.builtins ? BUILTIN_TOOLS : []), ...(s.installed ? enabledTools() : [])];
@@ -51,6 +86,7 @@ export async function researchBeforeNarration(action: string, signal: AbortSigna
       maxSteps: Math.max(1, s.maxSteps),
       runTool: (tool, args) => runAnyTool(tool, args, !toolsState.confirmNetwork),
       signal,
+      toolChoice: s.toolChoice,
     });
   let produced: Awaited<ReturnType<typeof run>>;
   if (toolsState.toolMode === "auto") {

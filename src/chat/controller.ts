@@ -21,6 +21,8 @@ import { builtinContext } from "../game/gameTools";
 import { BUILTIN_TOOLS, isBuiltin, runBuiltinTool } from "./builtinTools";
 import { enabledTools, installTools, useTools } from "./toolStore";
 import { executeTool, parseToolPackage, type ToolManifest, usesNetwork } from "./tools";
+import { parseToolCommand } from "./toolCommands";
+import { newCallId } from "./transport";
 import type { CharacterCard } from "../game/types";
 import type { ChatMessage, ChatSession, ToolCall } from "./types";
 
@@ -96,7 +98,7 @@ export async function sendChat(
     const runOne = async (system: string, history: ChatMessage[], update: (p: ChatMessage[], s: string) => void) => {
       const trimmed = trimHistory(history, chatInputBudget() - Math.ceil(system.length / 3));
       const run = (mode: ToolMode) =>
-        runAgentTurn({ transport: getChatTransport(), system, history: trimmed, tools, mode, maxSteps: toolsState.maxSteps, runTool, onUpdate: update, signal });
+        runAgentTurn({ transport: getChatTransport(), system, history: trimmed, tools, mode, maxSteps: toolsState.maxSteps, runTool, onUpdate: update, signal, toolChoice: session.toolChoice });
       if (tools.length === 0 || toolsState.toolMode !== "auto") return run(toolsState.toolMode === "json" ? "json" : "native");
       try {
         return await run("native");
@@ -126,6 +128,44 @@ export async function sendChat(
     }
     return all;
   });
+}
+
+// --- v0.6.1: direct tool commands ("/calc 2+2") -------------------------------------
+
+/** Tools the user can run directly in this chat (agent tools excluded). */
+export function chatCommandTools(session: ChatSession): ToolManifest[] {
+  const builtins = getSettings().gameTools.builtins && getState().events.length > 0 ? BUILTIN_TOOLS : [];
+  return session.agent ? [...builtins, ...enabledTools()] : [];
+}
+
+/**
+ * Runs a typed tool command without the model. Returns the messages to append
+ * (the call, its result and a visible answer with the result), or null when the text is
+ * not a command for an enabled tool.
+ */
+export async function runChatToolCommand(session: ChatSession, input: string, confirm: ConfirmTool): Promise<ChatMessage[] | null> {
+  const cmd = parseToolCommand(input, chatCommandTools(session), getSettings().uiLanguage);
+  if (!cmd) return null;
+  const call: ToolCall = { id: newCallId(), name: cmd.tool.name, arguments: JSON.stringify(cmd.args) };
+  let content: string;
+  let error = false;
+  try {
+    if (isBuiltin(cmd.tool.name)) content = await runBuiltinTool(cmd.tool.name, cmd.args, builtinContext());
+    else if (usesNetwork(cmd.tool) && useTools.getState().confirmNetwork && !(await confirm(cmd.tool, call))) {
+      content = "The user declined to run this tool.";
+      error = true;
+    } else content = await executeTool(cmd.tool, cmd.args, { fetch: toolFetch, locale: getSettings().uiLanguage, timeZone: timeZone() });
+  } catch (e) {
+    content = `ERROR: ${e instanceof Error ? e.message : String(e)}`;
+    error = true;
+  }
+  const now = Date.now();
+  const id = (n: number) => `cmd_${now.toString(36)}_${n}`;
+  return [
+    { id: id(1), role: "assistant", content: "", toolCalls: [call], at: now },
+    { id: id(2), role: "tool", content, toolCallId: call.id, toolName: call.name, error, at: now },
+    { id: id(3), role: "assistant", content: `🔧 ${cmd.tool.title || cmd.tool.name}: ${content.slice(0, 2000)}`, at: now },
+  ];
 }
 
 // --- Importing tools ---------------------------------------------------------------

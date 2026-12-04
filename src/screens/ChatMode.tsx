@@ -9,7 +9,9 @@ import { ActivityIndicator, Alert, FlatList, Image, Pressable, ScrollView, Text,
 import { RichText } from "../components/RichText";
 import { confirmDestructive, errorMessage } from "../components/confirm";
 import { Button, Card, Field, Heading, Label, Muted, Segmented, styles, Toggle } from "../components/ui";
-import { type ConfirmTool, chats, sendChat } from "../chat/controller";
+import { bundledExamples, chatCommandTools, type ConfirmTool, chats, installExample, runChatToolCommand, sendChat } from "../chat/controller";
+import { ToolChoicePicker } from "../components/ToolChoicePicker";
+import { openPanel } from "../navigation";
 import { cardGreeting, dropDanglingToolCalls } from "../chat/prompt";
 import { useTools } from "../chat/toolStore";
 import { defaultToolsOn } from "../chat/toolsGate";
@@ -364,6 +366,19 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
     }
     const user: ChatMessage = { id: msgId(), role: "user", content: text, at: Date.now() };
     const base = text ? { ...session, messages: [...session.messages, user] } : session;
+    // v0.6.1: "/calc 2+2", "/wiki Mérida": run the tool directly, without the model.
+    if (text.startsWith("/") && !speakers) {
+      setRunning(true);
+      try {
+        const done = await runChatToolCommand(session, text, confirmTool);
+        if (done) {
+          await persist({ ...base, messages: [...base.messages, ...done] });
+          return;
+        }
+      } finally {
+        setRunning(false);
+      }
+    }
     // Group chat in "manual" mode: the user's message is saved; nobody answers until a character is tapped.
     if (!speakers && isGroup(base) && (base.turnMode ?? "roundRobin") === "manual") {
       await persist(base);
@@ -468,6 +483,7 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
             </>
           )}
           <Muted>{session.agent ? t("chatMode.agentHint", { count: enabledCount }) : t("chatMode.agentOff")}</Muted>
+          {session.agent ? <ToolChoicePicker value={session.toolChoice} onChange={(toolChoice) => persist({ ...session, toolChoice })} tools={chatCommandTools(session)} /> : null}
           {session.agent ? <Toggle label={t("agentPlus.toggle")} value={session.advanced === true} onChange={(v) => persist({ ...session, advanced: v })} /> : null}
           {session.agent && session.advanced ? (
             <>
@@ -511,7 +527,24 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
         </ScrollView>
       )}
       {session.agent && enabledCount === 0 ? (
-        <Text style={{ color: colors.muted, padding: spacing(2), fontSize: 13 }}>{t("chatMode.noTools")}</Text>
+        <View style={{ padding: spacing(2) }}>
+          <Text style={{ color: colors.muted, fontSize: 13 }}>{t("chatMode.noTools")}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            <Button title={t("toolChoice.openTools")} variant="secondary" onPress={() => openPanel("tools")} />
+            <Button
+              title={t("toolChoice.installExamples")}
+              variant="ghost"
+              onPress={() => {
+                try {
+                  const names = bundledExamples().flatMap((e) => installExample(e.file).map((m) => m.title || m.name));
+                  Alert.alert(t("tools.title"), t("tools.installed", { names: names.join(", ") }));
+                } catch (e) {
+                  Alert.alert(t("common.error"), errorMessage(e));
+                }
+              }}
+            />
+          </View>
+        </View>
       ) : null}
       <FlatList
         ref={listRef}

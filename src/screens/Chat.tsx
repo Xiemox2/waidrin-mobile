@@ -4,6 +4,9 @@
 import { afterHostAction, hostMayAct, useMpHost } from "../multiplayer/host";
 import { currentPlayer } from "../multiplayer/session";
 import { expandPluginCommand } from "../plugins/store";
+import { parseToolCommand, toolCommandNote } from "../chat/toolCommands";
+import { gameToolsOn } from "../chat/toolsGate";
+import { addCommandNote, gameCommandTools, runAnyTool } from "../game/gameTools";
 import { abort, type Event, isAbortError, type StoredState, useStateStore } from "@waidrin/engine";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -136,6 +139,27 @@ export default function Chat() {
   const vnMode = useSettings((s) => s.vn.enabled);
 
   const doAction = async (input?: string) => {
+    // v0.6.1: "/wiki Mérida" runs an enabled tool directly; its result goes into the next narration.
+    if (input?.startsWith("/") && expandPluginCommand(input, "game") === null) {
+      const cmd = parseToolCommand(input, gameCommandTools(), useSettings.getState().uiLanguage);
+      if (cmd) {
+        if (!gameToolsOn(useGameExtras.getState().toolsEnabled)) {
+          Alert.alert(t("toolChoice.label"), t("toolChoice.gameOff"));
+          return;
+        }
+        setBusy(true);
+        try {
+          const r = await runAnyTool(cmd.tool, cmd.args, true);
+          addCommandNote(toolCommandNote(cmd.tool, r.content, r.error));
+          Alert.alert(`🔧 ${cmd.tool.title || cmd.tool.name}`, `${r.content.slice(0, 1500)}\n\n${t("toolChoice.gameNext")}`);
+        } catch (e) {
+          Alert.alert(t("common.error"), errorMessage(e));
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
+    }
     // v0.6: "/command args" of an enabled plugin expands to its template.
     const action = input ? (expandPluginCommand(input, "game") ?? input) : input;
     // v0.6 LAN multiplayer: the host acts only on its turn.

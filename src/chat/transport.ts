@@ -2,6 +2,7 @@
 // Chat transports: OpenAI-compatible HTTP (API / LAN, with `tools` + streaming
 // tool-call deltas). The on-device (llama.rn) transport lives in deviceTransport.ts.
 
+import { openAIToolChoice } from "./toolCommands";
 import { type FetchLike, type OpenAICompatibleSettings, stripThinking } from "@waidrin/engine";
 import type { ToolCall } from "./types";
 
@@ -19,6 +20,8 @@ export interface CompletionRequest {
   tools?: unknown[];
   /** JSON schema to constrain the answer (JSON tool-calling fallback). */
   jsonSchema?: Record<string, unknown>;
+  /** v0.6.1: "auto" (default), "required" or { name } (see toolCommands.ts). */
+  toolChoice?: import("./toolCommands").ToolChoice;
 }
 
 export interface CompletionResult {
@@ -64,7 +67,7 @@ export class OpenAIChatTransport implements ChatTransport {
     if (s.tokenLimitParam !== "max_tokens") body.max_completion_tokens = s.maxTokens;
     if (request.tools && request.tools.length > 0) {
       body.tools = request.tools;
-      body.tool_choice = "auto";
+      body.tool_choice = openAIToolChoice(request.toolChoice);
     }
     if (request.jsonSchema) {
       body.response_format =

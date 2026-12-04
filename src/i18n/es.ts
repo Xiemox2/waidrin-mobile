@@ -983,6 +983,21 @@ const es: Translations = {
     waidrinSource: "Waidrin original (GitHub)",
     llama: "Inferencia en el teléfono: llama.cpp vía llama.rn (MIT).",
   },
+  toolChoice: {
+    label: "Herramientas",
+    auto: "Auto",
+    required: "Obligatorio",
+    one: "Esta herramienta…",
+    noTools: "No hay herramientas activadas.",
+    hint_auto: "El modelo decide si usa una herramienta.",
+    hint_required: "El modelo debe llamar a una herramienta antes de responder (solo en el primer paso).",
+    hint_one: "El modelo debe llamar a la herramienta elegida antes de responder (solo en el primer paso).",
+    commandsHint: "Consejo: escribe /calc 2+2 o /wiki Mérida para usar una herramienta directamente, sin el modelo.",
+    openTools: "Abrir ☰ → Herramientas",
+    installExamples: "Instalar las herramientas de ejemplo",
+    gameOff: "Las herramientas están desactivadas en esta partida. Actívalas en ☰ → Memoria vectorial / herramientas.",
+    gameNext: "El resultado se usará en la próxima narración.",
+  },
 };
 
 export default es;

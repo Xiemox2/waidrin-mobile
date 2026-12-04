@@ -30,6 +30,8 @@ export type GroupTurnMode = "roundRobin" | "all" | "mention" | "manual";
 
 export interface ChatSession {
   version: 1;
+  /** v0.6.1: "auto" (default), "required" or { name } — see chat/toolCommands.ts. */
+  toolChoice?: import("./toolCommands").ToolChoice;
   id: string;
   name: string;
   /** Snapshot of the card the chat is with (null = plain assistant). */
