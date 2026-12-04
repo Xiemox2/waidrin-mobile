@@ -4,7 +4,7 @@
 
 import "./src/i18n";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { abort, back, hydrateState, isAbortError, next, reset, setStateStorage, type StepId, useStateStore } from "@waidrin/engine";
+import { abort, back, getState, hydrateState, isAbortError, setStateStorage, useStateStore } from "@waidrin/engine";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,9 +12,18 @@ import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Pressable,
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { activateBackend } from "./src/backends";
 import { ErrorPopup, ProcessingOverlay } from "./src/components/Overlays";
+import { initSaves, newGame } from "./src/game/controller";
+import { defaultExtras } from "./src/game/memory";
+import { installEngineHooks, runNext } from "./src/game/runner";
+import { type AppStepId, useGameExtras, useRuntime } from "./src/game/store";
 import { setAppLanguage } from "./src/i18n";
 import About from "./src/screens/About";
+import Cards from "./src/screens/Cards";
 import Chat from "./src/screens/Chat";
+import Debug from "./src/screens/Debug";
+import Lorebook from "./src/screens/Lorebook";
+import Memory from "./src/screens/Memory";
+import Saves from "./src/screens/Saves";
 import Settings from "./src/screens/Settings";
 import { CharacterSelect, Connection, Genre, ScenarioSetup, Welcome } from "./src/screens/Wizard";
 import { loadSecrets } from "./src/settings/secrets";
@@ -22,10 +31,22 @@ import { useSettings } from "./src/settings/store";
 import { colors } from "./src/theme";
 
 setStateStorage(AsyncStorage);
+installEngineHooks();
 
-type Panel = null | "menu" | "settings" | "about";
+type Panel = null | "menu" | "saves" | "memory" | "lorebook" | "cards" | "debug" | "settings" | "about";
 
-const SLOW_STEPS: StepId[] = [
+const PANEL_TITLES: Record<Exclude<Panel, null | "menu">, string> = {
+  saves: "saves.title",
+  memory: "memory.title",
+  lorebook: "lore.title",
+  cards: "menu.cards",
+  debug: "menu.debug",
+  settings: "settings.title",
+  about: "about.title",
+};
+
+const SLOW_STEPS: AppStepId[] = [
+  "consolidatingMemory",
   "generatingWorld",
   "generatingProtagonist",
   "generatingStartingLocation",
@@ -41,12 +62,21 @@ function Main() {
   const [overlay, setOverlay] = useState<{ title: string; message: string; tokens: number } | null>(null);
   const [error, setError] = useState<{ message: string; retry?: () => void } | null>(null);
   const view = useStateStore((s) => s.view);
+  const saveName = useRuntime((s) => s.currentSaveName);
+  const saveId = useRuntime((s) => s.currentSaveId);
 
   useEffect(() => {
     (async () => {
-      await Promise.all([hydrateState(), useSettings.persist.rehydrate(), loadSecrets()]);
+      const hadExtras = (await AsyncStorage.getItem("waidrin-mobile-extras")) !== null;
+      await Promise.all([hydrateState(), useSettings.persist.rehydrate(), loadSecrets(), useGameExtras.persist.rehydrate()]);
       setAppLanguage(useSettings.getState().uiLanguage);
       activateBackend();
+      if (!hadExtras) useGameExtras.setState(defaultExtras(getState().language === "es" ? "es" : "en"), true);
+      try {
+        await initSaves();
+      } catch (e) {
+        console.warn("Could not initialise save slots", e);
+      }
       setReady(true);
     })();
   }, []);
@@ -69,7 +99,7 @@ function Main() {
   const nextView = async () => {
     activateBackend();
     try {
-      await next(undefined, (_title, _message, tokens, stepId) => {
+      await runNext(undefined, (_title, _message, tokens, stepId) => {
         const message =
           stepId === "checkingConnection"
             ? t("steps.checkingConnectionMsg")
@@ -102,8 +132,13 @@ function Main() {
           <Text style={{ color: colors.gold, fontSize: 26 }}>{panel ? "✕" : "☰"}</Text>
         </Pressable>
         <Text style={{ color: colors.gold, fontSize: 18, fontWeight: "700", marginLeft: 12 }}>
-          {panel === "settings" ? t("settings.title") : panel === "about" ? t("about.title") : "Waidrin"}
+          {panel && panel !== "menu" ? t(PANEL_TITLES[panel]) : "Waidrin"}
         </Text>
+        {!panel && saveName ? (
+          <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13, marginLeft: 10, flex: 1 }}>
+            · {saveName}
+          </Text>
+        ) : null}
       </View>
 
       <View style={{ flex: 1 }}>
@@ -112,7 +147,8 @@ function Main() {
         {view === "genre" && <Genre onNext={nextView} onBack={back} />}
         {view === "character" && <CharacterSelect onNext={nextView} onBack={back} />}
         {view === "scenario" && <ScenarioSetup onNext={nextView} onBack={back} />}
-        {view === "chat" && <Chat />}
+        {/* Keyed by save slot so loading another game remounts the story view. */}
+        {view === "chat" && <Chat key={saveId ?? "chat"} />}
 
         {panel && (
           <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg }}>
@@ -120,36 +156,51 @@ function Main() {
               <View style={{ padding: 16 }}>
                 {(
                   [
+                    ["saves", t("menu.saves")],
+                    ["memory", t("menu.memory")],
+                    ["lorebook", t("menu.lorebook")],
+                    ["cards", t("menu.cards")],
+                    ["debug", t("menu.debug")],
                     ["settings", t("menu.settings")],
                     ["about", t("menu.about")],
                   ] as const
                 ).map(([id, label]) => (
-                  <Pressable key={id} onPress={() => setPanel(id)} style={{ paddingVertical: 14 }}>
+                  <Pressable key={id} onPress={() => setPanel(id)} style={{ paddingVertical: 12 }}>
                     <Text style={{ color: colors.text, fontSize: 18 }}>{label}</Text>
                   </Pressable>
                 ))}
                 <Pressable
-                  style={{ paddingVertical: 14 }}
-                  onPress={() =>
+                  style={{ paddingVertical: 12 }}
+                  onPress={() => {
+                    if (useRuntime.getState().busy) {
+                      Alert.alert(t("menu.reset"), t("saves.busy"));
+                      return;
+                    }
                     Alert.alert(t("menu.reset"), t("menu.resetConfirm"), [
                       { text: t("common.cancel"), style: "cancel" },
                       {
                         text: t("common.yes"),
-                        style: "destructive",
-                        onPress: () => {
-                          abort();
-                          reset();
-                          activateBackend();
+                        onPress: async () => {
+                          try {
+                            await newGame();
+                          } catch (e) {
+                            setError({ message: e instanceof Error ? e.message : String(e) });
+                          }
                           setPanel(null);
                         },
                       },
-                    ])
-                  }
+                    ]);
+                  }}
                 >
-                  <Text style={{ color: colors.red, fontSize: 18 }}>{t("menu.reset")}</Text>
+                  <Text style={{ color: colors.gold, fontSize: 18 }}>{t("menu.reset")}</Text>
                 </Pressable>
               </View>
             )}
+            {panel === "saves" && <Saves onOpened={() => setPanel(null)} />}
+            {panel === "memory" && <Memory />}
+            {panel === "lorebook" && <Lorebook />}
+            {panel === "cards" && <Cards />}
+            {panel === "debug" && <Debug />}
             {panel === "settings" && <Settings />}
             {panel === "about" && <About />}
           </View>

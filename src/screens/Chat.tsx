@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Main story view, ported from Waidrin's Chat view and event components.
 
-import { abort, type Event, isAbortError, next, type StepId, type StoredState, useStateStore } from "@waidrin/engine";
+import { abort, type Event, isAbortError, type StoredState, useStateStore } from "@waidrin/engine";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { ErrorPopup } from "../components/Overlays";
 import { RichText } from "../components/RichText";
 import { Button, Card, Muted, styles } from "../components/ui";
+import { runNext } from "../game/runner";
+import type { AppStepId } from "../game/store";
 import { colors, spacing } from "../theme";
 
 function EventView({ event, state }: { event: Event; state: StoredState }) {
@@ -75,7 +77,8 @@ export default function Chat() {
     setBusy(true);
     setLastAction(action);
     try {
-      await next(action, (_title, _message, tokenCount, stepId: StepId) => {
+      // runNext = Waidrin's next() + Phase 2 (scene summaries into memory, auto consolidation).
+      await runNext(action, (_title, _message, tokenCount, stepId: AppStepId) => {
         setStep(t(`steps.${stepId}`));
         setTokens(tokenCount);
       });

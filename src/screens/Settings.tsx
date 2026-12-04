@@ -1,12 +1,60 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useStateStore } from "@waidrin/engine";
 import { useTranslation } from "react-i18next";
 import { ScrollView } from "react-native";
 import { activateBackend } from "../backends";
-import { Card, Heading, Label, Segmented } from "../components/ui";
+import { Card, Heading, Label, Muted, NumberField, Segmented, Toggle } from "../components/ui";
+import { effectiveBudgets } from "../game/memory";
+import type { MemorySettings as MemorySettingsType } from "../game/types";
 import { type LanguagePreference, setAppLanguage } from "../i18n";
 import { useSettings } from "../settings/store";
 import { spacing } from "../theme";
 import BackendSettings from "./BackendSettings";
+
+function MemorySettings() {
+  const { t } = useTranslation();
+  const memory = useSettings((s) => s.memory);
+  const update = useSettings((s) => s.update);
+  const inputLength = useStateStore((s) => s.inputLength);
+  const set = (patch: Partial<MemorySettingsType>) => update((s) => ({ memory: { ...s.memory, ...patch } }));
+  const int = (n: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(n)));
+  const eff = effectiveBudgets(memory, inputLength);
+  return (
+    <Card>
+      <Heading>{t("settingsMemory.title")}</Heading>
+      <Toggle label={t("settingsMemory.memoryEnabled")} value={memory.memoryEnabled} onChange={(memoryEnabled) => set({ memoryEnabled })} />
+      <NumberField label={t("settingsMemory.macroBudget")} value={memory.macroBudget} onChange={(n) => set({ macroBudget: int(n, 0, 100000) })} />
+      <NumberField label={t("settingsMemory.recentBudget")} value={memory.recentBudget} onChange={(n) => set({ recentBudget: int(n, 0, 100000) })} />
+      <NumberField
+        label={t("settingsMemory.immediateBudget")}
+        value={memory.immediateBudget}
+        onChange={(n) => set({ immediateBudget: int(n, 0, 100000) })}
+      />
+      <Toggle label={t("settingsMemory.loreEnabled")} value={memory.loreEnabled} onChange={(loreEnabled) => set({ loreEnabled })} />
+      <NumberField label={t("settingsMemory.loreBudget")} value={memory.loreBudget} onChange={(n) => set({ loreBudget: int(n, 0, 100000) })} />
+      <Toggle
+        label={t("settingsMemory.autoConsolidate")}
+        value={memory.autoConsolidate}
+        onChange={(autoConsolidate) => set({ autoConsolidate })}
+      />
+      <NumberField
+        label={t("settingsMemory.consolidateEvery")}
+        value={memory.consolidateEvery}
+        onChange={(n) => set({ consolidateEvery: int(n, 1, 1000) })}
+      />
+      <NumberField
+        label={t("settingsMemory.maxShare")}
+        float
+        value={memory.maxShare}
+        onChange={(n) => set({ maxShare: Math.max(0.1, Math.min(0.8, n)) })}
+      />
+      <NumberField label={t("settingsMemory.scanDepth")} value={memory.scanDepth} onChange={(n) => set({ scanDepth: int(n, 1, 50) })} />
+      <Muted>
+        {t("settingsMemory.effective", { input: inputLength, macro: eff.macro, recent: eff.recent, immediate: eff.immediate, lore: eff.lore })}
+      </Muted>
+    </Card>
+  );
+}
 
 export default function Settings() {
   const { t } = useTranslation();
@@ -41,6 +89,7 @@ export default function Settings() {
           }}
         />
       </Card>
+      <MemorySettings />
       <Card>
         <Heading>{t("backend.title")}</Heading>
         <BackendSettings />

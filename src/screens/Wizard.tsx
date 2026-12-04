@@ -10,6 +10,7 @@ import WizardStep from "../components/WizardStep";
 import { useSettings } from "../settings/store";
 import { colors } from "../theme";
 import BackendSettings from "./BackendSettings";
+import { ProtagonistCardPicker } from "./Cards";
 
 type StepProps = { onNext: () => void; onBack: () => void };
 
@@ -90,6 +91,8 @@ export function CharacterSelect({ onNext, onBack }: StepProps) {
         ]}
       />
       <Muted>{t("character.hint")}</Muted>
+      <View style={{ height: 12 }} />
+      <ProtagonistCardPicker />
     </WizardStep>
   );
 }
