@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Drives Waidrin's state machine for the UI and adds the Phase 2 steps around it:
+// prompt extras (memory + lorebook), scene summaries into memory, turn counting and
+// automatic / manual memory consolidation, Character Cards.
+
+import { type Gender, getBackend, getState, next, type Race, setEngineHooks } from "@waidrin/engine";
+import { throttle } from "lodash";
+import { activateBackend } from "../backends";
+import { getSettings } from "../settings/store";
+import { cardToCharacter, cardToLoreEntries } from "./cards";
+import { buildConsolidationPrompt, ConsolidationSchema } from "./consolidation";
+import { upsertEntry } from "./lorebook";
+import { applyConsolidation, buildInjection, buildScanText, captureSceneSummaries, type Lang } from "./memory";
+import { type AppStepId, getExtras, logTransition, updateExtras, useRuntime } from "./store";
+import { normalizeForMatch } from "./text";
+import type { CharacterCard } from "./types";
+
+export type ProgressFn = (title: string, message: string, tokenCount: number, stepId: AppStepId) => void;
+
+const lang = (): Lang => (getState().language === "es" ? "es" : "en");
+
+export function installEngineHooks(): void {
+  setEngineHooks({
+    getPromptExtras: (state, promptText) => {
+      const settings = getSettings().memory;
+      if (!settings.memoryEnabled && !settings.loreEnabled) return "";
+      const injection = buildInjection(
+        getExtras(),
+        settings,
+        state.inputLength,
+        buildScanText(state.events, settings.scanDepth, promptText),
+      );
+      useRuntime.setState({ lastInjection: { ...injection, at: Date.now() } });
+      return injection.text;
+    },
+    getProtagonistOverride: (state) => {
+      const extras = getExtras();
+      const card = extras.protagonistCardId ? extras.cards.find((c) => c.id === extras.protagonistCardId) : undefined;
+      return card ? cardToCharacter(card, state.protagonist.gender, state.protagonist.race) : null;
+    },
+  });
+}
+
+let busyCount = 0;
+function setBusy(delta: number) {
+  busyCount = Math.max(0, busyCount + delta);
+  useRuntime.setState({ busy: busyCount > 0, ...(busyCount === 0 ? { stepId: null } : {}) });
+}
+
+function wrapProgress(onProgress?: ProgressFn): ProgressFn {
+  return (title, message, count, stepId) => {
+    if (useRuntime.getState().stepId !== stepId) useRuntime.setState({ stepId });
+    onProgress?.(title, message, count, stepId);
+  };
+}
+
+/** Advances the state machine one step (wizard step or chat turn). */
+export async function runNext(action?: string, onProgress?: ProgressFn): Promise<void> {
+  const progress = wrapProgress(onProgress);
+  const from = getState().view;
+  setBusy(1);
+  try {
+    let lastStep = "";
+    await next(action, (title, message, count, stepId) => {
+      lastStep = stepId;
+      progress(title, message, count, stepId);
+    });
+    logTransition(from, getState().view, lastStep || undefined);
+    if (from === "chat") await afterTurn(progress);
+  } finally {
+    setBusy(-1);
+  }
+}
+
+async function afterTurn(progress: ProgressFn): Promise<void> {
+  const settings = getSettings().memory;
+  updateExtras((e) => captureSceneSummaries({ ...e, turn: e.turn + 1 }, getState(), settings, lang()));
+  const extras = getExtras();
+  if (settings.autoConsolidate && extras.turn - extras.lastConsolidationTurn >= Math.max(1, settings.consolidateEvery)) {
+    try {
+      await consolidate(progress);
+    } catch (error) {
+      // Never lose the turn because of a failed consolidation; it is retried next turn.
+      const message = error instanceof Error ? error.message : String(error);
+      useRuntime.setState({ lastConsolidationError: message || "?" });
+    }
+  }
+}
+
+async function consolidate(progress: ProgressFn): Promise<void> {
+  const settings = getSettings().memory;
+  const state = getState();
+  const prompt = buildConsolidationPrompt(state, getExtras(), settings, lang());
+  const onToken = throttle((_t: string, count: number) => progress("", "", count, "consolidatingMemory"), 200, {
+    leading: true,
+    trailing: true,
+  });
+  progress("", "", 0, "consolidatingMemory");
+  try {
+    const result = await getBackend().getObject(prompt, ConsolidationSchema, onToken);
+    updateExtras((e) =>
+      applyConsolidation(e, result, settings, lang(), {
+        eventIndex: getState().events.length,
+        protagonistName: getState().protagonist.name,
+      }),
+    );
+    useRuntime.setState({ lastConsolidationError: "" });
+  } finally {
+    onToken.cancel();
+  }
+}
+
+/** Manual "Consolidate now" button. Throws on failure so the UI can show the error. */
+export async function consolidateNow(onProgress?: ProgressFn): Promise<void> {
+  activateBackend();
+  setBusy(1);
+  try {
+    await consolidate(wrapProgress(onProgress));
+  } finally {
+    setBusy(-1);
+  }
+}
+
+// --- Character Cards ----------------------------------------------------------------
+
+export function addCard(card: CharacterCard): void {
+  updateExtras((e) => ({ ...e, cards: [...e.cards, card] }));
+}
+
+export function removeCard(id: string): void {
+  updateExtras((e) => ({
+    ...e,
+    cards: e.cards.filter((c) => c.id !== id),
+    protagonistCardId: e.protagonistCardId === id ? null : e.protagonistCardId,
+  }));
+}
+
+function addLore(entries: ReturnType<typeof cardToLoreEntries>) {
+  updateExtras((e) => ({ ...e, lorebook: entries.reduce((list, entry) => upsertEntry(list, entry), e.lorebook) }));
+}
+
+/** Uses the card as the protagonist the next time the world is generated. */
+export function setProtagonistCard(id: string | null): void {
+  updateExtras((e) => ({ ...e, protagonistCardId: id }));
+  const card = id ? getExtras().cards.find((c) => c.id === id) : undefined;
+  if (card) {
+    // The protagonist's description goes into the prompt preamble; only its book goes to the lorebook.
+    addLore(cardToLoreEntries(card).filter((entry) => entry.title !== card.name));
+  }
+}
+
+/** Adds the card as an NPC present at the protagonist's current location. */
+export function addCardAsNpc(id: string, gender: Gender, race: Race): void {
+  const card = getExtras().cards.find((c) => c.id === id);
+  if (!card) throw new Error("Card not found");
+  const state = getState();
+  if (state.view !== "chat") throw new Error("Start a game first");
+  const character = cardToCharacter(card, gender, race, state.protagonist.name);
+  if (state.characters.some((c) => normalizeForMatch(c.name) === normalizeForMatch(character.name))) {
+    throw new Error(`${character.name} is already in this game`);
+  }
+  state.set((s) => {
+    const locationIndex = s.protagonist.locationIndex;
+    s.characters.push({ ...character, locationIndex });
+    const index = s.characters.length - 1;
+    // Make the NPC part of the current scene's cast (the engine lists the cast from the last location change).
+    for (let i = s.events.length - 1; i >= 0; i--) {
+      const event = s.events[i];
+      if (event.type === "location_change") {
+        event.presentCharacterIndices.push(index);
+        break;
+      }
+    }
+    s.events.push({ type: "character_introduction", characterIndex: index });
+  });
+  addLore(cardToLoreEntries(card, state.protagonist.name));
+}

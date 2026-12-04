@@ -6,6 +6,7 @@
 export * from "./backend";
 export * from "./context";
 export * from "./engine";
+export * from "./hooks";
 export * from "./prompts";
 export * as schemas from "./schemas";
 export * from "./state";

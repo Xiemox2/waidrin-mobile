@@ -4,11 +4,13 @@
 // - progress callbacks also receive a stable step ID (for UI translation)
 // - world prompt depends on the state (language)
 // - abort() is safe when no backend is configured
+// - the protagonist can come from `getEngineHooks().getProtagonistOverride` (Character Cards)
 
 import { current } from "immer";
 import { throttle } from "lodash";
 import * as z from "zod/v4";
 import { getBackend } from "./backend";
+import { getEngineHooks } from "./hooks";
 import {
   checkIfSameLocationPrompt,
   generateActionsPrompt,
@@ -151,7 +153,11 @@ export async function next(
         state.world = await backend.getObject(generateWorldPrompt(state), schemas.World, onToken);
 
         step = ["Generating protagonist", "This typically takes between 10 and 30 seconds", "generatingProtagonist"];
-        state.protagonist = await backend.getObject(generateProtagonistPrompt(state), RawCharacter, onToken);
+        // Waidrin Mobile: an imported Character Card can replace the generated protagonist.
+        const override = getEngineHooks().getProtagonistOverride?.(state);
+        state.protagonist = override
+          ? { ...RawCharacter.parse(override), locationIndex: 0 }
+          : { ...(await backend.getObject(generateProtagonistPrompt(state), RawCharacter, onToken)), locationIndex: 0 };
         state.protagonist.locationIndex = 0;
 
         state.view = "scenario";

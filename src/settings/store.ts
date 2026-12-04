@@ -5,6 +5,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { StructuredOutputMode, TokenLimitParam } from "@waidrin/engine";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { DEFAULT_MEMORY_SETTINGS, type MemorySettings } from "../game/types";
 import type { LanguagePreference } from "../i18n";
 
 export type BackendKind = "api" | "lan" | "device";
@@ -37,6 +38,20 @@ export interface DeviceBackendConfig {
   useHtp: boolean;
   threads: number;
   temperature: number;
+  /** Text LoRA adapters (GGUF) applied on top of the model, via llama.rn. */
+  loras: LoraConfig[];
+  /** MoE: number of layers whose expert weights stay on the CPU when offloading (llama.rn `n_cpu_moe`). */
+  nCpuMoe: number;
+  /** Memory-map the model file (lets big/MoE models load without copying them into RAM). */
+  useMmap: boolean;
+}
+
+export interface LoraConfig {
+  /** Absolute file:// path of the GGUF LoRA adapter. */
+  uri: string;
+  name: string;
+  scale: number;
+  enabled: boolean;
 }
 
 export interface SettingsState {
@@ -46,6 +61,8 @@ export interface SettingsState {
   api: HttpBackendConfig;
   lan: LanBackendConfig;
   device: DeviceBackendConfig;
+  /** Phase 2: memory layers, lorebook and consolidation. */
+  memory: MemorySettings;
   update: (fn: (s: SettingsState) => Partial<SettingsState>) => void;
 }
 
@@ -89,7 +106,11 @@ export const defaultSettings: Omit<SettingsState, "update"> = {
     useHtp: false,
     threads: 0,
     temperature: 0.6,
+    loras: [],
+    nCpuMoe: 0,
+    useMmap: true,
   },
+  memory: DEFAULT_MEMORY_SETTINGS,
 };
 
 export const useSettings = create<SettingsState>()(
@@ -111,6 +132,7 @@ export const useSettings = create<SettingsState>()(
           api: { ...current.api, ...(p.api ?? {}) },
           lan: { ...current.lan, ...(p.lan ?? {}) },
           device: { ...current.device, ...(p.device ?? {}) },
+          memory: { ...current.memory, ...(p.memory ?? {}) },
         };
       },
     },

@@ -3,8 +3,10 @@
 // Modified 2026 for Waidrin Mobile by Hern (a Grok Bot) for Xiemox2:
 // - prompts take the state's `language` into account (e.g. Spanish narration)
 // - `generateWorldPrompt` is now a function of the state
+// - main prompts include optional extras (memory/lorebook) from `getEngineHooks().getPromptExtras`
 
 import { convertLocationChangeEventToText, getApproximateTokenCount, getContext } from "./context";
+import { getEngineHooks } from "./hooks";
 import * as schemas from "./schemas";
 import type { LocationChangeEvent, State } from "./state";
 
@@ -106,13 +108,17 @@ function makeMainPrompt(prompt: string, state: State): Prompt {
   const promptTokens = getApproximateTokenCount(normalizedPrompt);
   const preambleTokens = getApproximateTokenCount(promptPreamble);
 
-  // get the context based on the token budget minus the prompt and preamble tokens
-  const contextTokenBudget = state.inputLength - promptTokens - preambleTokens;
+  // Waidrin Mobile: optional background (memory layers + active lorebook entries).
+  const extras = (getEngineHooks().getPromptExtras?.(state, normalizedPrompt) ?? "").trim();
+  const extrasTokens = extras ? getApproximateTokenCount(extras) : 0;
+
+  // get the context based on the token budget minus the prompt, preamble (and extras) tokens
+  const contextTokenBudget = state.inputLength - promptTokens - preambleTokens - extrasTokens;
   const context = getContext(state, contextTokenBudget);
 
   return makePrompt(`
 ${promptPreamble}
-
+${extras ? `\n${extras}\n` : ""}
 Here is what has happened so far:
 ${context}
 
