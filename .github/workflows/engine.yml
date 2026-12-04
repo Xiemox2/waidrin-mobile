@@ -56,7 +56,7 @@ jobs:
           RNVER=$(node -p "require('./node_modules/llama.rn/package.json').version")
           git clone --depth 1 --branch "v$RNVER" https://github.com/mybigday/llama.rn "$RUNNER_TEMP/llama.rn"
           cd "$RUNNER_TEMP/llama.rn"
-          git submodule update --init --depth 1 third_party/llama.cpp
+          git submodule update --init --depth 1 third_party/llama.cpp third_party/OpenCL-Headers
           cd third_party/llama.cpp
           git fetch --depth 1 origin "refs/tags/$REF:refs/tags/$REF"
           git checkout "$REF"
@@ -67,6 +67,11 @@ jobs:
         run: |
           # No example app install; the Hexagon SDK download stays (needed for the NPU variant).
           sed -i 's#^cd example && npm install && cd \.\.#true#' scripts/bootstrap.sh
+          # Keep our llama.cpp tag (bootstrap would reset the submodule to llama.rn's pinned commit)
+          # and use the tag number as BUILD_NUMBER (the clone is shallow).
+          sed -i -e 's#^git submodule init "$LLAMA_DIR"#true#' -e 's#^git submodule update --recursive "$LLAMA_DIR"#true#' \
+            -e "s#^BUILD_NUMBER=\$(git rev-list --count HEAD)#BUILD_NUMBER=${REF#b}#" scripts/bootstrap.sh
+          grep -n "^true\|^BUILD_NUMBER" scripts/bootstrap.sh
           if [ "${{ inputs.hexagon }}" != "true" ]; then export HEXAGON_INSTALL_DIR="$RUNNER_TEMP/no-hexagon"; mkdir -p "$HEXAGON_INSTALL_DIR/6.4.0.2"; fi
           bash scripts/bootstrap.sh
           # Version shown by the app (BuildInfo): the llama.cpp tag number and commit.
@@ -81,6 +86,9 @@ jobs:
       - name: Build the engine cores (arm64-v8a)
         working-directory: ${{ runner.temp }}/llama.rn/android/src/main/rnllama
         run: |
+          # OpenCL stub library for linking the hexagon_opencl variant (same file the npm package ships).
+          mkdir -p ../../../../bin/arm64-v8a
+          [ -f ../../../../bin/arm64-v8a/libOpenCL.so ] || cp "$GITHUB_WORKSPACE/node_modules/llama.rn/bin/arm64-v8a/libOpenCL.so" ../../../../bin/arm64-v8a/
           NDK="$ANDROID_HOME/ndk/27.3.13750724"
           [ -d "$NDK" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.3.13750724" > /dev/null
           HEX=()
