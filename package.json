@@ -1,6 +1,6 @@
 {
   "name": "waidrin-mobile",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "main": "index.ts",
   "scripts": {
     "start": "expo start",

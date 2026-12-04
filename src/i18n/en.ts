@@ -799,7 +799,7 @@ const en = {
   },
   about: {
     title: "About",
-    version: "Version {{version}} — Phase 3",
+    version: "Version {{version}} — Phase 4",
     credits:
       "Roadmap created by Xiemox2 (and detailed with Grok). The whole app was built and developed by Hern, a Grok Bot, for Xiemox2.",
     waidrinTitle: "Based on Waidrin",

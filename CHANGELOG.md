@@ -2,6 +2,21 @@
 
 Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
+## v0.5.0 — Fase 4 (memoria vectorial, World Info, novela visual, editor de cards, sincronización LAN)
+
+### Nuevo
+- **Memoria vectorial (RAG)**: embeddings en el teléfono (llama.rn, modelo GGUF descargable o importado; se descarga de la RAM tras usarse si quieres y antes de abrir Local Dream / Nightmare) o por `/v1/embeddings`. Recupera fragmentos de la historia, el lorebook y la memoria Macro antes de cada turno dentro de un presupuesto. Índice incremental por partida (`vectors/<id>.json`), incluido en el ZIP como `vectors.json`.
+- **World Info avanzado**: regex, claves secundarias (Y/NO), recursión con límite, probabilidad, sticky/cooldown, posición antes/después/al final (gancho nuevo `getPromptSuffix`), grupos con peso. Importar/exportar World Info de SillyTavern; las cards conservan esos campos.
+- **Herramientas en modo juego** (interruptor): paso de consulta antes de cada narración con `search_story_memory` y `lookup_lorebook` (y tus herramientas, opcional); las integradas también en Chat / Agente.
+- **Novela visual**: fondo por lugar, sprite con expresión según la emoción (clasificador es/en), cuadro de diálogo; packs de sprites ZIP/carpeta; fondos y avatares por partida.
+- **Avatares**: la card PNG queda como avatar o eliges una imagen; en Personajes, Chat / Agente y la novela visual.
+- **Editor de Character Cards**: todos los campos V2/V3, lorebook y avatar; exportar JSON V2, JSON V3 y PNG (chara + ccv3).
+- **Sincronización LAN** (experimental): servidor en un teléfono con código de emparejamiento y token, solo red local; comparar, enviar/recibir partidas (ZIP con imágenes y vectores) y resolver conflictos; fusionar cards y lorebook.
+- El menú ☰ ahora se desplaza. Pruebas nuevas (`tests/v05.test.ts`).
+
+### Límites
+- No probado en un teléfono. La sincronización usa un módulo nativo antiguo (`react-native-tcp-socket`) por la capa de compatibilidad; sin HTTPS; no sincroniza chats ni ajustes. La emoción la decide un clasificador por palabras clave (el LLM queda pendiente).
+
 ## v0.4.1 — Nightmare Mobile y orquestación de imágenes
 
 ### Nuevo

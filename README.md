@@ -5,7 +5,7 @@ Hecho con React Native + Expo. En español y en inglés desde el inicio.
 
 > Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
-Estado: **v0.4.1** (Fase 3 + Nightmare Mobile y orquestación de imágenes), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
+Estado: **v0.5.0** (Fase 4: memoria vectorial, World Info avanzado, novela visual, editor de cards y sincronización LAN), versión de prueba temprana. Novedades en [CHANGELOG.md](CHANGELOG.md).
 
 [English below](#english)
 
@@ -37,6 +37,41 @@ Waidrin Mobile lleva ese motor a Android con una interfaz nativa y **varias form
 - **Embebido:** llama.cpp corre dentro de la app. Un *registro de runtimes* (`src/backends/device/registry.ts`) permite agregar otros después (otra compilación de llama.cpp, QNN/Hexagon, etc.).
 
 **llama.cpp actualizable:** la versión de llama.cpp es la que trae el paquete `llama.rn`. Para actualizarla se cambia la versión en `package.json` y GitHub Actions compila un APK nuevo. La versión exacta se ve en *Ajustes → Motor de IA → En el teléfono*.
+
+## v0.5.0: Fase 4
+
+### Memoria vectorial / RAG (☰ → Memoria vectorial / herramientas)
+- La historia (en fragmentos por escena), el lorebook y la memoria Macro se convierten en vectores; antes de cada turno se buscan los momentos anteriores más parecidos a lo que pasa y se añaden al prompt dentro de un presupuesto de tokens (por defecto 5 fragmentos, similitud ≥ 0.3, 600 tokens, omitiendo los últimos 8 eventos que ya están en el contexto). Convive con las 3 capas de memoria y el lorebook.
+- **Embeddings en el teléfono** con llama.rn (un contexto aparte con `embedding: true`, que se descarga tras cada uso si quieres ahorrar RAM y que también se libera antes de abrir Local Dream / Nightmare), o un servidor **`/v1/embeddings`** (llama.cpp `--embeddings`, LM Studio, OpenAI…). Modelos sugeridos para descargar: multilingual-e5-small Q8_0 (132 MB, recomendado en español), nomic-embed-text v1.5 Q4_K_M (84 MB, inglés), bge-m3 Q4_K_M (438 MB). También se puede importar un `.gguf`. Prefijos `query:`/`passage:` (e5) y `search_query:`/`search_document:` (nomic) automáticos.
+- Índice incremental por partida en `vectors/<id>.json` (solo se vuelven a calcular los fragmentos nuevos o cambiados; todo si cambias de modelo), exportado como `vectors.json` en el ZIP.
+
+### World Info avanzado (☰ → Lorebook → Avanzado)
+- Palabras clave con **regex** (`/patrón/flags`), **claves secundarias** con lógica Y alguna / Y todas / NO alguna / NO todas, **recursión** con límite de profundidad (0-5, por defecto 2) y las opciones «no la activan otras» / «no activa otras», **probabilidad** (tirada fija por turno), **sticky / cooldown** en turnos, **posición** (antes / después / al final del prompt, esta última con el gancho nuevo `getPromptSuffix`), **grupos de inclusión** con peso.
+- Importar / exportar **World Info de SillyTavern** (JSON `entries`, arrays o `character_book`); las cards V2/V3 conservan esos campos.
+
+### Herramientas en modo juego (☰ → Memoria vectorial / herramientas)
+- Interruptor: antes de cada narración, un paso corto del agente puede consultar las herramientas integradas **search_story_memory** (RAG, o búsqueda por palabras si el RAG está apagado) y **lookup_lorebook**, y opcionalmente tus herramientas instaladas (las que usan internet solo si quitaste la confirmación). Sus notas van al prompt. Las integradas también se ofrecen en el modo Chat / Agente con el agente activado.
+
+### Novela visual y avatares (☰ → Novela visual)
+- Modo novela visual en la historia: fondo del lugar (importado o la imagen de escena generada), **sprite** del personaje que habla con una **expresión** según la emoción de la página (clasificador por palabras clave en español e inglés, con los 28 nombres de SillyTavern y equivalencias si falta alguno), cuadro de diálogo (toca para avanzar, mantén pulsado para retroceder, ⟲ narración anterior).
+- Importar **packs de sprites** en ZIP o carpeta (`Nombre/joy.png…` o un pack plano de un personaje); fondos por lugar y avatares por personaje (se guardan con la partida y van en el ZIP).
+- **Avatares** de cards: una card PNG se queda como avatar al importarla, o eliges una imagen. Se ven en Personajes, en el modo Chat / Agente (opcional) y en la novela visual.
+
+### Editor de Character Cards (☰ → Personajes → Editar / + Crear)
+- Nombre, apodo, descripción, personalidad, escenario, saludo y saludos alternativos, diálogos de ejemplo, prompt de sistema, instrucciones tras el historial, notas, creador, versión, etiquetas, lorebook de la card y avatar.
+- Exportar a **JSON V2**, **JSON V3** o **PNG** (con los chunks `chara` y `ccv3`, como SillyTavern) en la carpeta de exportación.
+
+### Sincronización LAN (☰ → Sincronización LAN) — experimental
+- Un teléfono hace de **servidor** (muestra dirección y un **código de 6 dígitos**); el otro se empareja con el código y obtiene un token de sesión. Solo direcciones de red local; 5 códigos erróneos bloquean el emparejamiento 5 minutos.
+- **Comparar** muestra cada partida: enviar la mía, recibir la suya, al día o **conflicto** (cambiada en los dos desde la última sincronización): la mía / la suya / ambas (cada lado conserva la suya y recibe la otra como copia) / omitir. Las partidas viajan como el mismo ZIP de Exportar (imágenes y vectores incluidos).
+- «Traer tarjetas y lorebook» fusiona las cards y el lorebook de la partida actual del otro teléfono en la tuya.
+
+### Límites honestos de la v0.5.0
+- **Nada de esto se probó en un teléfono**: solo comprobación de tipos, pruebas unitarias (`tests/v05.test.ts`) y la compilación del APK en CI. Lo más delicado: los embeddings con llama.rn en el teléfono y el servidor TCP de la sincronización.
+- La sincronización usa `react-native-tcp-socket`, un módulo nativo antiguo que funciona por la capa de compatibilidad de la nueva arquitectura de React Native: puede fallar al recargar la app o con la pantalla apagada. Hay que mantener la pantalla abierta en el servidor. Sin HTTPS (solo red local + código + token). Los chats del modo Chat y los ajustes no se sincronizan.
+- La emoción de los sprites la decide un clasificador sencillo por palabras clave, no el LLM (pendiente). La novela visual muestra solo las narraciones (las presentaciones de personajes y lugares siguen en el modo normal).
+- El RAG añade una búsqueda (rápida) por turno y una indexación en segundo plano tras cada turno; en el teléfono comparte la NPU/CPU con el modelo de texto, por turnos.
+- Las herramientas en modo juego suman 1-2 peticiones al modelo por turno; con modelos pequeños en el teléfono pueden no usar bien las herramientas.
 
 ## v0.4.1: Nightmare Mobile y orquestación con las apps de imágenes
 
@@ -196,16 +231,20 @@ packages/engine/      Motor de Waidrin adaptado (AGPL-3.0, atribución original)
   test/flow.test.ts   prueba de punta a punta con un servidor SSE falso
 src/
   backends/           http.ts (API/LAN), device/ (llama.rn + LoRAs/MoE + registro de runtimes)
-  game/               Fase 2: memory, lorebook, cards, cardBatch, consolidation, saves (lógica pura) + runner, controller, store; v0.4: branches, archive (ZIP), style
+  game/               Fase 2: memory, lorebook, cards, cardBatch, consolidation, saves (lógica pura) + runner, controller, store; v0.4: branches, archive (ZIP), style; v0.5: worldInfo, cardExport, gameTools
   chat/               v0.3: modo Chat / Agente: tools (manifiestos), agent (bucle), transport (OpenAI/llama.rn), prompt, sessions; v0.4: group (chats de grupo)
   images/             v0.4: backends de imágenes (Local Dream, WebUI, OpenAI) y cola por partida; v0.4.1: Nightmare, apps.ts (paquetes) y orchestrator.ts
   voice/              v0.4: TTS (sistema / HTTP) y dictado (sistema / Whisper)
+  rag/                v0.5: memoria vectorial (vectors.ts puro, embedder llama.rn / HTTP, service por partida)
+  vn/                 v0.5: novela visual (emoción, sprites, biblioteca, VisualNovelView)
+  sync/               v0.5: sincronización LAN (protocol.ts puro, server TCP, client)
   screens/            Wizard, Chat, ChatMode, Tools, Saves, Memory, Lorebook, Cards, Debug, BackendSettings, Settings, About, Branches, Style, ImageSettings, VoiceSettings
 tools/                herramientas de ejemplo para el agente + formato (README.md)
 tests/phase2.test.ts  pruebas unitarias de memoria, lorebook, cards, partidas y ganchos del motor
 tests/phase3.test.ts  pruebas de cards en lote, manifiestos de herramientas, agente (servidor falso) y chats
 tests/v04.test.ts     pruebas de la Fase 3: ZIP, ramas, chats de grupo, ajustes/punto rojo, imágenes y voz
 tests/v041.test.ts    pruebas de la orquestación con Local Dream / Nightmare (simulaciones) y del backend de Nightmare
+tests/v05.test.ts     pruebas de la Fase 4: World Info, RAG, herramientas, novela visual, exportar cards y protocolo de sincronización
   i18n/               es.ts, en.ts
   settings/           ajustes (AsyncStorage) y claves (SecureStore)
 plugins/              plugins de Expo: firma del APK de release y <queries> de Android 11+
@@ -229,7 +268,8 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 
 - **Waidrin**: Copyright © 2025 Philipp Emanuel Weidmann y colaboradores (`context.ts`: bubbltaco). GNU AGPL v3 o posterior. <https://github.com/p-e-w/waidrin> (commit `1171787`).
 - **Waidrin Mobile**: obra derivada, también bajo **GNU AGPL v3 o posterior** (ver [LICENSE](LICENSE) y [NOTICE.md](NOTICE.md)). Los archivos modificados lo indican en su cabecera.
-- **llama.rn** (MIT) y **llama.cpp** (MIT). **fflate** (MIT), **expo-speech-recognition** (MIT).
+- **llama.rn** (MIT) y **llama.cpp** (MIT). **fflate** (MIT), **expo-speech-recognition** (MIT), **react-native-tcp-socket** (MIT).
+- Los modelos de embeddings sugeridos se descargan de Hugging Face bajo sus propias licencias (multilingual-e5-small y nomic-embed-text: MIT / Apache-2.0; bge-m3: MIT).
 - **Local Dream** y **Nightmare Mobile** (CC BY-NC 4.0) no se incluyen: solo se habla con sus servidores HTTP y se abren con su intent de arranque.
 - Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.
 
@@ -252,6 +292,15 @@ cd android && ./gradlew assembleRelease   # requiere JDK 17 y Android SDK 36
 - The API key is stored in `expo-secure-store`.
 - ES/EN UI, using Spanish when the device language is Spanish, plus a separate story-language setting.
 - A GitHub Actions workflow that builds a release APK with `expo prebuild` + `gradlew assembleRelease`, without EAS.
+
+**v0.5.0 (Phase 4) adds:**
+- **Vector memory / RAG** (☰ → Vector memory / tools): story chunks (per scene), lorebook and Macro memory are embedded; before each turn the most similar earlier moments are added to the prompt within a token budget, alongside the 3 memory layers. Embeddings run **on the phone** with llama.rn (a separate `embedding: true` context, optionally unloaded after each use and always released before Local Dream / Nightmare are opened) or through a **`/v1/embeddings`** server. Suggested downloads: multilingual-e5-small Q8_0 (132 MB), nomic-embed-text v1.5 Q4_K_M (84 MB), bge-m3 Q4_K_M (438 MB), or import a `.gguf`. Incremental per-game index in `vectors/<id>.json`, exported as `vectors.json` in the ZIP.
+- **Advanced World Info**: regex keys, secondary keys (AND any/all, NOT any/all), recursion with a depth limit, seeded probability, sticky/cooldown, inclusion groups with weights, insertion position before/after/end (new `getPromptSuffix` engine hook). SillyTavern World Info import/export; card books keep these fields.
+- **Tools in game mode** (toggle): a short research step before each narration with the built-in `search_story_memory` and `lookup_lorebook` tools (plus installed tools if enabled); also offered in Chat/Agent mode.
+- **Visual Novel mode** (☰ → Visual Novel): background per place, sprite of the speaking character with an expression from a keyword emotion classifier (es/en, SillyTavern's 28 names with fallbacks), dialogue box. Sprite packs from ZIP or folder; backgrounds and avatars per game (in the ZIP); card avatars (PNG cards keep their image) shown in Cards, Chat/Agent and the VN.
+- **Character Card editor**: every V2/V3 field, the card's lorebook and avatar; export to V2 JSON, V3 JSON or PNG (`chara` + `ccv3` chunks).
+- **LAN sync (experimental)**: one phone hosts (address + 6-digit pairing code → session token, private addresses only, lockout after 5 wrong codes); the other compares and syncs saves as game ZIPs with push/pull and conflict choices (mine / theirs / both / skip), and can merge the other device's current cards and lorebook.
+- **Honest limits:** untested on a phone (typecheck, unit tests in `tests/v05.test.ts` and the CI build only); the sync server uses `react-native-tcp-socket`, a legacy native module running through RN's interop layer, no HTTPS, keep the host screen on; chats and settings are not synced; sprite emotions come from a keyword classifier, not the LLM; the VN view shows narrations only.
 
 **v0.4.1 adds:**
 - **Nightmare Mobile** (`com.abrah.nightmare`) as an image backend. It is not Local Dream's API: it has its own local API on port **8820** (off by default, Bearer token, Settings → Advanced → API → Listen on the local network) with an Automatic1111 layer (`/sdapi/v1/txt2img`, `sd-models`, `progress`; `/info` without token). Checkpoint and progress are supported; `<lora:>` tags and hires fix are not.

@@ -800,7 +800,7 @@ const es: Translations = {
   },
   about: {
     title: "Acerca de",
-    version: "Versión {{version}} — Fase 3",
+    version: "Versión {{version}} — Fase 4",
     credits:
       "Roadmap creado por Xiemox2 (y detallado con Grok). Toda la aplicación fue compilada y desarrollada por Hern, un Grok Bot, para Xiemox2.",
     waidrinTitle: "Basado en Waidrin",

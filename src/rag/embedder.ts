@@ -19,7 +19,7 @@ async function deviceContext(s: RagSettings) {
   const key = [s.modelPath, s.contextLength, s.gpuLayers].join("|");
   if (ctx && ctxKey === key) return ctx;
   await unloadEmbeddings();
-  if (!s.modelPath) throw new Error("No embeddings model selected (☰ → Memory → Vector memory)");
+  if (!s.modelPath) throw new Error("No embeddings model selected (☰ → Vector memory / tools)");
   const llama = require("llama.rn");
   ctx = await llama.initLlama({ model: s.modelPath, embedding: true, n_ctx: s.contextLength, n_batch: s.contextLength, n_ubatch: s.contextLength, n_gpu_layers: s.gpuLayers, use_mlock: false });
   ctxKey = key;
