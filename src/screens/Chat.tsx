@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Main story view, ported from Waidrin's Chat view and event components.
+
+import { abort, type Event, isAbortError, next, type StepId, type StoredState, useStateStore } from "@waidrin/engine";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View } from "react-native";
+import { ErrorPopup } from "../components/Overlays";
+import { RichText } from "../components/RichText";
+import { Button, Card, Muted, styles } from "../components/ui";
+import { colors, spacing } from "../theme";
+
+function EventView({ event, state }: { event: Event; state: StoredState }) {
+  const { t } = useTranslation();
+  switch (event.type) {
+    case "narration":
+      return <View style={{ paddingHorizontal: spacing(1) }}>{event.text ? <RichText text={event.text} /> : null}</View>;
+    case "action":
+      return (
+        <View style={{ alignSelf: "flex-end", maxWidth: "90%", marginBottom: 12 }}>
+          <Text style={{ color: colors.action, fontSize: 16, fontStyle: "italic", textAlign: "right" }}>» {event.action}</Text>
+        </View>
+      );
+    case "character_introduction": {
+      const c = state.characters[event.characterIndex];
+      if (!c) return null;
+      return (
+        <Card style={{ borderLeftWidth: 4, borderLeftColor: colors.cyan }}>
+          <Muted>{t("chat.meet")}</Muted>
+          <Text style={[styles.text, { fontWeight: "700", color: colors.cyan, fontSize: 18 }]}>{c.name}</Text>
+          <Muted>
+            {t(`character.${c.gender}`)} · {t(`character.${c.race}`)}
+          </Muted>
+          <Text style={[styles.text, { marginTop: 6, fontSize: 15 }]}>{c.biography}</Text>
+        </Card>
+      );
+    }
+    case "location_change": {
+      const l = state.locations[event.locationIndex];
+      if (!l) return null;
+      return (
+        <View>
+          {event.summary ? (
+            <Card style={{ backgroundColor: colors.panelAlt }}>
+              <Muted>{t("chat.summary")}</Muted>
+              <Text style={[styles.text, { fontSize: 14 }]}>{event.summary}</Text>
+            </Card>
+          ) : null}
+          <Card style={{ borderColor: colors.gold }}>
+            <Text style={[styles.heading, { fontSize: 20, marginBottom: 4 }]}>{t("chat.entering", { name: l.name })}</Text>
+            <Muted>{l.type}</Muted>
+            <Text style={[styles.text, { marginTop: 6, fontSize: 15 }]}>{l.description}</Text>
+          </Card>
+        </View>
+      );
+    }
+    default:
+      return null;
+  }
+}
+
+export default function Chat() {
+  const { t } = useTranslation();
+  const state = useStateStore((s) => s);
+  const { events, actions } = state;
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState("");
+  const [tokens, setTokens] = useState(0);
+  const [error, setError] = useState("");
+  const [lastAction, setLastAction] = useState<string | undefined>(undefined);
+  const [custom, setCustom] = useState("");
+  const listRef = useRef<FlatList<Event>>(null);
+
+  const doAction = async (action?: string) => {
+    setBusy(true);
+    setLastAction(action);
+    try {
+      await next(action, (_title, _message, tokenCount, stepId: StepId) => {
+        setStep(t(`steps.${stepId}`));
+        setTokens(tokenCount);
+      });
+    } catch (e) {
+      if (!isAbortError(e)) {
+        setError((e instanceof Error ? e.message : String(e)) || t("common.unknownError"));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Generate the opening narration and actions after entering the chat view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run once
+  useEffect(() => {
+    if (actions.length === 0) {
+      doAction();
+      return () => abort();
+    }
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when content grows
+  useEffect(() => {
+    const id = setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
+    return () => clearTimeout(id);
+  }, [events]);
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <FlatList
+        ref={listRef}
+        data={events}
+        keyExtractor={(_, i) => String(i)}
+        renderItem={({ item }) => <EventView event={item} state={state} />}
+        contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(6) }}
+      />
+      <View style={{ borderTopWidth: 1, borderTopColor: colors.border, padding: spacing(3), backgroundColor: colors.panel }}>
+        {busy ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <ActivityIndicator color={colors.gold} />
+            <Text style={[styles.text, { flex: 1 }]}>
+              {t("chat.working", { step: step || t("common.loading") })} {tokens > 0 ? `(${t("chat.tokens", { count: tokens })})` : ""}
+            </Text>
+            <Button title={t("chat.stop")} variant="ghost" onPress={abort} />
+          </View>
+        ) : (
+          <View>
+            <Muted>{t("chat.yourAction")}</Muted>
+            {actions.map((a) => (
+              <Pressable
+                key={a}
+                onPress={() => doAction(a)}
+                style={({ pressed }) => [
+                  { padding: 10, borderRadius: 8, backgroundColor: colors.panelAlt, marginTop: 6, opacity: pressed ? 0.7 : 1 },
+                ]}
+              >
+                <Text style={{ color: colors.action, fontSize: 16 }}>{a}</Text>
+              </Pressable>
+            ))}
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 8, alignItems: "center" }}>
+              <TextInput
+                value={custom}
+                onChangeText={setCustom}
+                placeholder={t("chat.placeholder")}
+                placeholderTextColor={colors.muted}
+                style={[styles.input, { flex: 1 }]}
+                onSubmitEditing={() => {
+                  if (custom.trim()) {
+                    const a = custom.trim();
+                    setCustom("");
+                    doAction(a);
+                  }
+                }}
+                returnKeyType="send"
+              />
+              <Button
+                title={t("chat.send")}
+                disabled={!custom.trim()}
+                onPress={() => {
+                  const a = custom.trim();
+                  setCustom("");
+                  doAction(a);
+                }}
+              />
+            </View>
+            {actions.length === 0 && events.length > 0 && (
+              <Button title={t("common.retry")} variant="secondary" onPress={() => doAction(lastAction)} />
+            )}
+          </View>
+        )}
+      </View>
+      {error ? (
+        <ErrorPopup
+          message={error}
+          onRetry={() => {
+            setError("");
+            doAction(lastAction);
+          }}
+          onCancel={() => setError("")}
+        />
+      ) : null}
+    </KeyboardAvoidingView>
+  );
+}

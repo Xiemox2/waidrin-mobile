@@ -1,0 +1,9 @@
+{
+  "name": "@waidrin/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Waidrin RPG engine (state machine, prompts, schemas, backends) adapted to run in React Native",
+  "license": "AGPL-3.0-or-later",
+  "main": "src/index.ts",
+  "types": "src/index.ts"
+}

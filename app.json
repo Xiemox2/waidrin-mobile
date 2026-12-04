@@ -1,0 +1,57 @@
+{
+  "expo": {
+    "name": "Waidrin Mobile",
+    "slug": "waidrin-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#15110d",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#15110d"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.xiemox2.waidrinmobile"
+    },
+    "android": {
+      "package": "com.xiemox2.waidrinmobile",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#15110d",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-localization",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true,
+            "buildArchs": [
+              "arm64-v8a"
+            ]
+          }
+        }
+      ],
+      [
+        "llama.rn",
+        {
+          "enableOpenCLAndHexagon": true
+        }
+      ],
+      "./plugins/withReleaseSigning.js"
+    ]
+  }
+}
