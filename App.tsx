@@ -3,20 +3,20 @@
 // Roadmap by Xiemox2 (detailed with Grok). Built and developed by Hern, a Grok Bot, for Xiemox2.
 
 import ChatMemory from "./src/screens/ChatMemory";
-import { useNav } from "./src/navigation";
+import { isPanelId, PANELS, type PanelId, TABS, type TabId, useNav } from "./src/navigation";
 import "./src/i18n";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { abort, back, getState, hydrateState, isAbortError, setStateStorage, useStateStore } from "@waidrin/engine";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { activateBackend } from "./src/backends";
 import { ErrorPopup, ProcessingOverlay, refreshOverlayStyles } from "./src/components/Overlays";
 import { refreshStyles } from "./src/components/ui";
 import { backupIfDue } from "./src/game/backupService";
-import { initSaves, newGame } from "./src/game/controller";
+import { initSaves } from "./src/game/controller";
 import { defaultExtras } from "./src/game/memory";
 import { installEngineHooks, runNext } from "./src/game/runner";
 import { type AppStepId, useGameExtras, useRuntime } from "./src/game/store";
@@ -33,7 +33,12 @@ import Debug from "./src/screens/Debug";
 import Lorebook from "./src/screens/Lorebook";
 import Memory from "./src/screens/Memory";
 import Saves from "./src/screens/Saves";
-import Settings from "./src/screens/Settings";
+import Settings, { SettingsAppearance, SettingsData, SettingsMemory, SettingsModel, SettingsTools } from "./src/screens/Settings";
+import More from "./src/screens/More";
+import { Icon } from "./src/components/Hub";
+import { TabBar } from "./src/components/TabBar";
+import { clearRollbackNotice, readEngineState, runSmokeTestIfNeeded } from "./src/engine/manager";
+import { setSmokePromise } from "./src/engine/session";
 import Sync from "./src/screens/Sync";
 import Plugins from "./src/screens/Plugins";
 import Multiplayer from "./src/screens/Multiplayer";
@@ -47,51 +52,6 @@ import { applyTheme, colors, isLightTheme } from "./src/theme";
 
 setStateStorage(AsyncStorage);
 installEngineHooks();
-
-type Panel =
-  | null
-  | "menu"
-  | "saves"
-  | "branches"
-  | "style"
-  | "chatMode"
-  | "tools"
-  | "memory"
-  | "lorebook"
-  | "vectors"
-  | "vn"
-  | "sync"
-  | "plugins"
-  | "multiplayer"
-  | "chatMemory"
-  | "cards"
-  | "images"
-  | "voice"
-  | "debug"
-  | "settings"
-  | "about";
-
-const PANEL_TITLES: Record<Exclude<Panel, null | "menu">, string> = {
-  saves: "saves.title",
-  branches: "menu.branches",
-  style: "menu.style",
-  images: "menu.images",
-  voice: "menu.voice",
-  chatMode: "menu.chatMode",
-  tools: "menu.tools",
-  memory: "memory.title",
-  lorebook: "lore.title",
-  vectors: "menu.vectors",
-  vn: "menu.vn",
-  sync: "menu.sync",
-  plugins: "menu.plugins",
-  multiplayer: "menu.multiplayer",
-  chatMemory: "menu.chatMemory",
-  cards: "menu.cards",
-  debug: "menu.debug",
-  settings: "settings.title",
-  about: "about.title",
-};
 
 const SLOW_STEPS: AppStepId[] = [
   "consolidatingMemory",
@@ -109,14 +69,25 @@ const SLOW_STEPS: AppStepId[] = [
 function Main() {
   const { t } = useTranslation();
   const [ready, setReady] = useState(false);
-  const [panel, setPanel] = useState<Panel>(null);
-  // v0.6.1: screens can ask for another panel (e.g. the "no tools" notice → Tools).
+  // v0.7.0: bottom tabs + panels opened from hubs (or by screens via openPanel()).
+  const [tab, setTab] = useState<TabId>("story");
+  const [panel, setPanelState] = useState<PanelId | null>(null);
+  const setPanel = (id: PanelId | null) => {
+    if (id === "chatMode" || id === "cards" || id === "settings") {
+      setTab(id === "chatMode" ? "chats" : id === "cards" ? "characters" : "settings");
+      setPanelState(null);
+      return;
+    }
+    if (id) setTab(PANELS[id].tab);
+    setPanelState(id);
+  };
   const navSeq = useNav((s) => s.seq);
   // biome-ignore lint/correctness/useExhaustiveDependencies: react to new requests only
   useEffect(() => {
     const req = useNav.getState().request;
-    if (req) setPanel(req as Panel);
+    if (isPanelId(req)) setPanel(req);
   }, [navSeq]);
+  const [engineNotice, setEngineNotice] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<{ title: string; message: string; tokens: number } | null>(null);
   const [error, setError] = useState<{ message: string; retry?: () => void } | null>(null);
   const view = useStateStore((s) => s.view);
@@ -128,7 +99,7 @@ function Main() {
     applyTheme(appearance);
     refreshStyles();
     refreshOverlayStyles();
-    return `${appearance.theme}${appearance.accent}${appearance.textScale}${appearance.storyFont}${appearance.vnLayout}`;
+    return `${appearance.theme}${appearance.accent}${appearance.textScale}${appearance.storyFont}${appearance.vnLayout}${JSON.stringify(appearance.custom)}`;
   }, [appearance]);
 
   useEffect(() => {
@@ -144,6 +115,18 @@ function Main() {
         console.warn("Could not initialise save slots", e);
       }
       setReady(true);
+      // v0.7.0: check a newly selected llama.cpp engine (tiny model) and report automatic rollbacks.
+      const smoke = runSmokeTestIfNeeded();
+      setSmokePromise(smoke);
+      smoke
+        .then(async (r) => {
+          const st = await readEngineState();
+          if (r.ran && r.ok) setEngineNotice(t("engineVersions.smokeOk", { build: r.build }));
+          else if (r.ran) setEngineNotice(t("engineVersions.rolledBack", { build: r.build, reason: r.reason ?? "" }));
+          else if (st.rollback) setEngineNotice(t("engineVersions.rolledBack", { build: st.rollback.build, reason: st.rollback.reason }));
+          if (st.rollback) clearRollbackNotice();
+        })
+        .catch(() => undefined);
       // v0.6: automatic backups (at start-up and after turns, when due).
       backupIfDue();
     })();
@@ -159,6 +142,10 @@ function Main() {
         setPanel(null);
         return true;
       }
+      if (tab !== "story") {
+        setTab("story");
+        return true;
+      }
       if (view !== "welcome" && view !== "chat") {
         back();
         return true;
@@ -166,7 +153,7 @@ function Main() {
       return false;
     });
     return () => sub.remove();
-  }, [panel, view]);
+  }, [panel, view, tab]);
 
   const nextView = async () => {
     activateBackend();
@@ -197,91 +184,51 @@ function Main() {
     );
   }
 
+  const title = panel ? t(PANELS[panel].title) : tab === "story" ? "Waidrin" : t(TABS.find((x) => x.id === tab)?.label ?? "");
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }} key={themeKey}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 8 }}>
-        <Pressable onPress={() => setPanel(panel ? null : "menu")} hitSlop={12}>
-          <Text style={{ color: colors.gold, fontSize: 26 }}>{panel ? "✕" : "☰"}</Text>
-        </Pressable>
-        <Text style={{ color: colors.gold, fontSize: 18, fontWeight: "700", marginLeft: 12 }}>
-          {panel && panel !== "menu" ? t(PANEL_TITLES[panel]) : "Waidrin"}
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
+        {panel ? (
+          <Pressable onPress={() => setPanel(null)} hitSlop={12} accessibilityLabel={t("common.back")}>
+            <Icon name="chevron-back" size={26} color={colors.gold} />
+          </Pressable>
+        ) : null}
+        <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }} numberOfLines={1}>
+          {title}
         </Text>
-        {!panel && saveName ? (
-          <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13, marginLeft: 10, flex: 1 }}>
+        {!panel && tab === "story" && saveName ? (
+          <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13, flex: 1 }}>
             · {saveName}
           </Text>
         ) : null}
       </View>
+      {engineNotice ? (
+        <Pressable onPress={() => setEngineNotice(null)} style={{ marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 12, backgroundColor: colors.panelAlt, borderWidth: 1, borderColor: colors.gold }}>
+          <Text style={{ color: colors.text }}>{engineNotice}</Text>
+          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>{t("engineVersions.tapToClose")}</Text>
+        </Pressable>
+      ) : null}
 
       <View style={{ flex: 1 }}>
-        {view === "welcome" && <Welcome onNext={nextView} />}
-        {view === "connection" && <Connection onNext={nextView} onBack={back} />}
-        {view === "genre" && <Genre onNext={nextView} onBack={back} />}
-        {view === "character" && <CharacterSelect onNext={nextView} onBack={back} />}
-        {view === "scenario" && <ScenarioSetup onNext={nextView} onBack={back} />}
-        {/* Keyed by save slot so loading another game remounts the story view. */}
-        {view === "chat" && <Chat key={saveId ?? "chat"} />}
+        {/* The story stays mounted under the other tabs so a running turn is not interrupted. */}
+        <View style={{ flex: 1, display: tab === "story" && !panel ? "flex" : "none" }}>
+          {view === "welcome" && <Welcome onNext={nextView} />}
+          {view === "connection" && <Connection onNext={nextView} onBack={back} />}
+          {view === "genre" && <Genre onNext={nextView} onBack={back} />}
+          {view === "character" && <CharacterSelect onNext={nextView} onBack={back} />}
+          {view === "scenario" && <ScenarioSetup onNext={nextView} onBack={back} />}
+          {/* Keyed by save slot so loading another game remounts the story view. */}
+          {view === "chat" && <Chat key={saveId ?? "chat"} />}
+        </View>
+        {!panel && tab === "chats" && <ChatMode />}
+        {!panel && tab === "characters" && <Cards />}
+        {!panel && tab === "more" && <More onError={(message) => setError({ message })} />}
+        {!panel && tab === "settings" && <Settings />}
 
         {panel && (
-          <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg }}>
-            {panel === "menu" && (
-              <ScrollView contentContainerStyle={{ padding: 16 }}>
-                {(
-                  [
-                    ["saves", t("menu.saves")],
-                    ["branches", t("menu.branches")],
-                    ["style", t("menu.style")],
-                    ["chatMode", t("menu.chatMode")],
-                    ["tools", t("menu.tools")],
-                    ["chatMemory", t("menu.chatMemory")],
-                    ["memory", t("menu.memory")],
-                    ["lorebook", t("menu.lorebook")],
-                    ["vectors", t("menu.vectors")],
-                    ["cards", t("menu.cards")],
-                    ["vn", t("menu.vn")],
-                    ["sync", t("menu.sync")],
-                    ["multiplayer", t("menu.multiplayer")],
-                    ["plugins", t("menu.plugins")],
-                    ["images", t("menu.images")],
-                    ["voice", t("menu.voice")],
-                    ["debug", t("menu.debug")],
-                    ["settings", t("menu.settings")],
-                    ["about", t("menu.about")],
-                  ] as const
-                ).map(([id, label]) => (
-                  <Pressable key={id} onPress={() => setPanel(id)} style={{ paddingVertical: 12 }}>
-                    <Text style={{ color: colors.text, fontSize: 18 }}>{label}</Text>
-                  </Pressable>
-                ))}
-                <Pressable
-                  style={{ paddingVertical: 12 }}
-                  onPress={() => {
-                    if (useRuntime.getState().busy) {
-                      Alert.alert(t("menu.reset"), t("saves.busy"));
-                      return;
-                    }
-                    Alert.alert(t("menu.reset"), t("menu.resetConfirm"), [
-                      { text: t("common.cancel"), style: "cancel" },
-                      {
-                        text: t("common.yes"),
-                        onPress: async () => {
-                          try {
-                            await newGame();
-                          } catch (e) {
-                            setError({ message: e instanceof Error ? e.message : String(e) });
-                          }
-                          setPanel(null);
-                        },
-                      },
-                    ]);
-                  }}
-                >
-                  <Text style={{ color: colors.gold, fontSize: 18 }}>{t("menu.reset")}</Text>
-                </Pressable>
-              </ScrollView>
-            )}
-            {panel === "saves" && <Saves onOpened={() => setPanel(null)} />}
-            {panel === "branches" && <Branches onSwitched={() => setPanel(null)} />}
+          <View style={{ flex: 1 }}>
+            {panel === "saves" && <Saves onOpened={() => { setPanel(null); setTab("story"); }} />}
+            {panel === "branches" && <Branches onSwitched={() => { setPanel(null); setTab("story"); }} />}
             {panel === "style" && <Style />}
             {panel === "vectors" && <VectorMemory />}
             {panel === "vn" && <VisualNovel />}
@@ -291,17 +238,26 @@ function Main() {
             {panel === "chatMemory" && <ChatMemory />}
             {panel === "images" && <ImageSettings />}
             {panel === "voice" && <VoiceSettings />}
-            {panel === "chatMode" && <ChatMode />}
             {panel === "tools" && <Tools />}
             {panel === "memory" && <Memory />}
             {panel === "lorebook" && <Lorebook />}
-            {panel === "cards" && <Cards />}
             {panel === "debug" && <Debug />}
-            {panel === "settings" && <Settings />}
             {panel === "about" && <About />}
+            {panel === "set.model" && <SettingsModel />}
+            {panel === "set.memory" && <SettingsMemory />}
+            {panel === "set.tools" && <SettingsTools />}
+            {panel === "set.appearance" && <SettingsAppearance />}
+            {panel === "set.data" && <SettingsData />}
           </View>
         )}
       </View>
+      <TabBar
+        value={tab}
+        onChange={(id) => {
+          setPanelState(null);
+          setTab(id);
+        }}
+      />
 
       {overlay && (
         <ProcessingOverlay title={overlay.title} message={overlay.message} tokenCount={overlay.tokens} onCancel={abort} />

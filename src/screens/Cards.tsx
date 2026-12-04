@@ -136,6 +136,8 @@ export default function Cards() {
   const [progress, setProgress] = useState<{ done: number; total: number; current: string } | null>(null);
   const [summary, setSummary] = useState<CardBatchResult | null>(null);
   const [editing, setEditing] = useState<{ card: CharacterCard; isNew: boolean } | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const protagonistCardId = useGameExtras((s) => s.protagonistCardId);
 
   const bulk = async (kind: "files" | "folder") => {
     setSummary(null);
@@ -155,23 +157,37 @@ export default function Cards() {
   };
 
   if (editing) return <CardEditor initial={editing.card} isNew={editing.isNew} onClose={() => setEditing(null)} />;
+  const selected = cards.find((c) => c.id === openId);
+  if (selected) {
+    // v0.7.0: detail of one card (from the grid).
+    return (
+      <ScrollView contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(12) }}>
+        <Button title={`‹ ${t("cards.backToGrid")}`} variant="ghost" onPress={() => setOpenId(null)} />
+        {selected.avatar ? <Image source={{ uri: selected.avatar }} style={{ width: "100%", aspectRatio: 1, borderRadius: 20, marginBottom: 10, backgroundColor: colors.panelAlt }} resizeMode="cover" /> : null}
+        <CardItem card={selected} onEdit={() => setEditing({ card: selected, isNew: false })} />
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={{ padding: spacing(4), paddingBottom: spacing(12) }}>
-      <Heading>{t("cards.title")}</Heading>
-      <Muted>{t("cards.hint")}</Muted>
-      <Button title={t("cards.import")} onPress={() => importCardInteractive()} style={{ marginTop: 10 }} />
-      <Button title={t("cards.importMany")} variant="secondary" onPress={() => bulk("files")} />
-      <Button title={t("cards.importFolder")} variant="secondary" onPress={() => bulk("folder")} />
-      <Muted>{t("cards.bulkHint")}</Muted>
-      <Button title={t("editor.create")} variant="ghost" onPress={() => setEditing({ card: blankCard(), isNew: true })} />
+      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+        <Button title={`＋ ${t("editor.create")}`} onPress={() => setEditing({ card: blankCard(), isNew: true })} style={{ flexGrow: 1 }} />
+        <Button title={t("cards.import")} variant="secondary" onPress={() => importCardInteractive()} style={{ flexGrow: 1 }} />
+      </View>
+      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+        <Button title={t("cards.importMany")} variant="ghost" onPress={() => bulk("files")} style={{ flexGrow: 1 }} />
+        <Button title={t("cards.importFolder")} variant="ghost" onPress={() => bulk("folder")} style={{ flexGrow: 1 }} />
+      </View>
+      <Muted>{t("cards.hint")} {t("cards.bulkHint")}</Muted>
       {summary && <BatchSummary result={summary} onClose={() => setSummary(null)} />}
       {view !== "chat" && !BEFORE_WORLD.includes(view) ? <Muted>{t("cards.protagonistLocked")}</Muted> : null}
-      {view !== "chat" ? <Muted>{t("cards.npcNeedsChat")}</Muted> : null}
       {cards.length === 0 && <Muted>{t("cards.empty")}</Muted>}
-      {cards.map((c) => (
-        <CardItem key={c.id} card={c} onEdit={() => setEditing({ card: c, isNew: false })} />
-      ))}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginTop: 10 }}>
+        {cards.map((c) => (
+          <CardTile key={c.id} card={c} protagonist={protagonistCardId === c.id} onPress={() => setOpenId(c.id)} />
+        ))}
+      </View>
       {progress && (
         <ProcessingOverlay
           title={t("cards.importing", { done: Math.min(progress.done + 1, progress.total), total: progress.total })}
@@ -180,6 +196,31 @@ export default function Cards() {
         />
       )}
     </ScrollView>
+  );
+}
+
+/** v0.7.0: a grid tile (avatar + name + tags), Layla style. */
+function CardTile({ card, protagonist, onPress }: { card: CharacterCard; protagonist: boolean; onPress: () => void }) {
+  const initials = card.name.trim().slice(0, 2).toUpperCase() || "?";
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => ({ width: "48.5%", marginBottom: 12, borderRadius: 18, overflow: "hidden", backgroundColor: colors.panel, borderWidth: 1, borderColor: protagonist ? colors.gold : colors.border, opacity: pressed ? 0.8 : 1 })}>
+      {card.avatar ? (
+        <Image source={{ uri: card.avatar }} style={{ width: "100%", aspectRatio: 0.85, backgroundColor: colors.panelAlt }} resizeMode="cover" />
+      ) : (
+        <View style={{ width: "100%", aspectRatio: 0.85, backgroundColor: colors.panelAlt, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ color: colors.gold, fontSize: 40, fontWeight: "800" }}>{initials}</Text>
+        </View>
+      )}
+      <View style={{ padding: 10 }}>
+        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "700" }} numberOfLines={1}>
+          {protagonist ? "★ " : ""}
+          {card.name}
+        </Text>
+        <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={2}>
+          {card.tags.length ? card.tags.slice(0, 3).join(" · ") : card.description || card.personality}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 

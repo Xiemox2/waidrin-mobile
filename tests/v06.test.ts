@@ -300,5 +300,6 @@ test("themes: palettes and accent colours", () => {
   assert.equal(paletteFor({ theme: "dark", accent: "red" }).gold, PALETTES.dark.gold);
   assert.equal(isHexColor("#a1b2c3"), true);
   assert.equal(isHexColor("#abc"), false);
-  for (const p of Object.values(PALETTES)) assert.equal(Object.keys(p).length, 11);
+  // v0.7.0: + userBubble, aiBubble, onAccent
+  for (const p of Object.values(PALETTES)) assert.equal(Object.keys(p).length, 14);
 });

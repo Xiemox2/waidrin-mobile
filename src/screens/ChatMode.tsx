@@ -117,7 +117,7 @@ function NewChat({ onCreated }: { onCreated: (s: ChatSession) => void }) {
         backgroundColor: selected ? colors.gold : colors.panelAlt,
       }}
     >
-      <Text style={{ color: selected ? "#1b140c" : colors.text }}>{label}</Text>
+      <Text style={{ color: selected ? colors.onAccent : colors.text }}>{label}</Text>
     </Pressable>
   );
 
@@ -278,21 +278,29 @@ function Avatar({ name, cardAvatar, raw }: { name: string | null; cardAvatar?: s
   // v0.5.1: the expression of this message (model tag, else the keyword classifier) when a sprite pack has it.
   const sprite = name && raw ? spriteFor(sets, name, liveExpression(raw, name, modelControl).expression) : null;
   const uri = sprite ?? cardAvatar ?? found;
-  if (!show || !uri) return null;
-  return <Image source={{ uri }} style={{ width: 36, height: 36, borderRadius: 18, marginRight: 8, backgroundColor: colors.panelAlt }} />;
+  if (!show) return null;
+  // v0.7.0: initials when there is no picture, so every AI bubble has an avatar.
+  if (!uri)
+    return (
+      <View style={{ width: 34, height: 34, borderRadius: 17, marginRight: 8, backgroundColor: colors.panelAlt, alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ color: colors.gold, fontWeight: "800" }}>{(name ?? "?").trim().slice(0, 1).toUpperCase()}</Text>
+      </View>
+    );
+  return <Image source={{ uri }} style={{ width: 34, height: 34, borderRadius: 17, marginRight: 8, backgroundColor: colors.panelAlt }} />;
 }
 
 function MessageView({ message, results, userName, session }: { message: ChatMessage; results: Map<string, ChatMessage>; userName: string; session: ChatSession }) {
   if (message.role === "tool") return null;
   if (message.role === "user") {
+    // v0.7.0: clean bubbles (user right, colors from the palette).
     return (
-      <View style={{ alignSelf: "flex-end", maxWidth: "88%", marginBottom: 10, backgroundColor: colors.panelAlt, borderRadius: 10, padding: 10 }}>
-        <Text style={{ color: colors.muted, fontSize: 12 }}>{userName}</Text>
-        <Text style={{ color: colors.action, fontSize: 16 }}>{message.content}</Text>
+      <View style={{ alignSelf: "flex-end", maxWidth: "84%", marginBottom: 10, backgroundColor: colors.userBubble, borderRadius: 18, borderBottomRightRadius: 6, paddingVertical: 8, paddingHorizontal: 12 }}>
+        <Text style={{ color: colors.muted, fontSize: 11, marginBottom: 2 }}>{userName}</Text>
+        <Text style={{ color: colors.text, fontSize: 16 }}>{message.content}</Text>
       </View>
     );
   }
-  const label = message.speakerName ? <Text style={{ color: colors.cyan, fontWeight: "700", fontSize: 14 }}>{message.speakerName}</Text> : null;
+  const label = message.speakerName ? <Text style={{ color: colors.cyan, fontWeight: "700", fontSize: 13, marginBottom: 2 }}>{message.speakerName}</Text> : null;
   if (message.toolCalls?.length)
     return (
       <View>
@@ -302,21 +310,17 @@ function MessageView({ message, results, userName, session }: { message: ChatMes
     );
   const speaker = [session.card, ...(session.members ?? [])].find((c) => c && (c.id === message.speakerId || (!message.speakerId && c.id === session.card?.id))) ?? null;
   return (
-    <View style={{ marginBottom: 10, paddingHorizontal: spacing(1) }}>
-      {speaker ? (
-        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 2 }}>
-          <Avatar name={speaker.name} cardAvatar={speaker.avatar} raw={message.id === "streaming" ? undefined : message.content} />
-          {label}
-        </View>
-      ) : (
-        label
-      )}
-      {message.error ? <Text style={{ color: colors.red }}>{message.content}</Text> : <RichText text={message.content} />}
-      {!message.error && message.content && message.id !== "streaming" ? (
-        <Pressable onPress={() => speak(message.content, i18n.language.startsWith("es") ? "es" : "en").catch(() => undefined)} hitSlop={8} style={{ alignSelf: "flex-end" }}>
-          <Text style={{ color: colors.muted }}>🔊</Text>
-        </Pressable>
-      ) : null}
+    <View style={{ flexDirection: "row", alignItems: "flex-end", marginBottom: 10, maxWidth: "94%" }}>
+      {speaker ? <Avatar name={speaker.name} cardAvatar={speaker.avatar} raw={message.id === "streaming" ? undefined : message.content} /> : null}
+      <View style={{ flexShrink: 1, backgroundColor: colors.aiBubble, borderRadius: 18, borderBottomLeftRadius: 6, paddingVertical: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border }}>
+        {label ?? (speaker ? <Text style={{ color: colors.cyan, fontWeight: "700", fontSize: 13, marginBottom: 2 }}>{speaker.name}</Text> : null)}
+        {message.error ? <Text style={{ color: colors.red }}>{message.content}</Text> : <RichText text={message.content} />}
+        {!message.error && message.content && message.id !== "streaming" ? (
+          <Pressable onPress={() => speak(message.content, i18n.language.startsWith("es") ? "es" : "en").catch(() => undefined)} hitSlop={8} style={{ alignSelf: "flex-end" }}>
+            <Text style={{ color: colors.muted }}>🔊</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
