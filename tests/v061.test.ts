@@ -238,3 +238,30 @@ test("update check: versions and newest release", () => {
   assert.equal(r?.apk, "u");
   assert.equal(newestRelease(null), null);
 });
+
+// --- Inline Markdown ------------------------------------------------------------------------------
+import { parseInline } from "../src/components/markdownInline";
+
+test("markdown: math asterisks are not emphasis; real emphasis still works", () => {
+  const plain = (s: string) => assert.deepEqual(parseInline(s), [{ kind: "plain", text: s }], s);
+  plain("12 * 8^2 = 12 * 64 = 768");
+  plain("2*3*4 = 24");
+  plain("a * b * c");
+  plain("5 ** 2 = 25 and 3 ** 3");
+  plain("*no closing");
+  assert.deepEqual(parseInline("**Borin** nods. *Quietly*, he leaves."), [
+    { kind: "bold", text: "Borin" },
+    { kind: "plain", text: " nods. " },
+    { kind: "italic", text: "Quietly" },
+    { kind: "plain", text: ", he leaves." },
+  ]);
+  assert.deepEqual(parseInline("Result: 12 * 64 = 768, *really*."), [
+    { kind: "plain", text: "Result: 12 * 64 = 768, " },
+    { kind: "italic", text: "really" },
+    { kind: "plain", text: "." },
+  ]);
+  assert.deepEqual(parseInline("*sonríe* y dice"), [
+    { kind: "italic", text: "sonríe" },
+    { kind: "plain", text: " y dice" },
+  ]);
+});
