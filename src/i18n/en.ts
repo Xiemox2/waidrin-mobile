@@ -659,6 +659,33 @@ const en = {
     test: "Search",
     nothing: "Nothing found.",
   },
+  toolsWarning: {
+    title: "Turn on tools?",
+    body:
+      "Imported tools can run code and make network requests on your phone. Only install tools you trust.\n\nWith tools on, every turn makes extra requests to the model (slower and, with an API, more expensive).\n\nTurn them on only if you understand this.",
+    confirm: "I understand, turn on",
+    toggle: "Use tools",
+    gameTitle: "Tools for this game",
+    gameToggle: "Use tools in this game",
+    gameHint:
+      "Chosen now, when the game is created. Off by default. Turning them on asks you to confirm a warning; you can change it later in the game's memory settings, always with the same warning.",
+    settingsTitle: "Tools: default for new games and chats",
+    settingsHint: "New games and new Chat / Agent chats start with this choice (you can change it for each one). Turning it on shows a warning.",
+    defaultToggle: "Tools on by default",
+    thisGame: "Tools in this game",
+    thisGameHint: "Turning them on shows the warning; turning them off is immediate. Games you import or sync always start with tools off.",
+    chatHint: "Agent chat = the model may use your tools. Chosen here when the chat is created; turning it on shows a warning.",
+  },
+  avatar: {
+    title: "Avatar driven by the model",
+    intro: "The model can change the character's expression and make it move (nod, shake its head, jump, tremble…) while it writes. The animation runs on the 2D sprite.",
+    modelControl: "Let the model control the avatar",
+    modelControlHelp:
+      "When on, the model is told which expressions the sprite pack offers and writes small hidden tags. If it writes none, the keyword classifier is used. Off: only the classifier, and no extra text in the prompt.",
+    motion: "Animations (breathing, blinking, talking, gestures)",
+    format:
+      "Tag format (hidden from the text): [expr:happy], [expr:Name=angry], [anim:nod], [anim:Name=jump]. Gestures: nod, shake, jump, tremble, bow, lean. Blinking needs a sprite called blink / eyes_closed.",
+  },
   gameTools: {
     title: "Tools in game mode",
     intro:

@@ -8,6 +8,8 @@ import { memoryUnused } from "../settings/samplers";
 import { effectiveBudgets } from "../game/memory";
 import type { MemorySettings as MemorySettingsType } from "../game/types";
 import { type LanguagePreference, setAppLanguage } from "../i18n";
+import { defaultToolsOn } from "../chat/toolsGate";
+import { ToolsToggle } from "../components/ToolsToggle";
 import { useSettings } from "../settings/store";
 import { spacing } from "../theme";
 import BackendSettings from "./BackendSettings";
@@ -65,6 +67,7 @@ export default function Settings() {
   const update = useSettings((s) => s.update);
   const maxCheckpoints = useSettings((s) => s.maxCheckpoints);
   const exportDir = useSettings((s) => s.exportDirUri);
+  const gameTools = useSettings((s) => s.gameTools);
   const options: { value: LanguagePreference; label: string }[] = [
     { value: "auto", label: t("settings.auto") },
     { value: "es", label: t("settings.spanish") },
@@ -91,6 +94,15 @@ export default function Settings() {
             update(() => ({ storyLanguage: v }));
             activateBackend();
           }}
+        />
+      </Card>
+      <Card>
+        <Heading>{t("toolsWarning.settingsTitle")}</Heading>
+        <Muted>{t("toolsWarning.settingsHint")}</Muted>
+        <ToolsToggle
+          label={t("toolsWarning.defaultToggle")}
+          value={defaultToolsOn(gameTools)}
+          onApply={(on, confirmedAt) => update((st) => ({ gameTools: { ...st.gameTools, enabled: on, confirmedAt: on ? confirmedAt : 0 } }))}
         />
       </Card>
       <MemorySettings />

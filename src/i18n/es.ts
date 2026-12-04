@@ -660,6 +660,33 @@ const es: Translations = {
     test: "Buscar",
     nothing: "No se encontró nada.",
   },
+  toolsWarning: {
+    title: "¿Activar las herramientas?",
+    body:
+      "Las herramientas importadas pueden ejecutar código y hacer peticiones de red en tu teléfono. Instala solo herramientas de confianza.\n\nCon las herramientas activas, cada turno hace peticiones extra al modelo (más lento y, con una API, más caro).\n\nActívalas solo si lo entiendes.",
+    confirm: "Lo entiendo, activar",
+    toggle: "Usar herramientas",
+    gameTitle: "Herramientas de esta partida",
+    gameToggle: "Usar herramientas en esta partida",
+    gameHint:
+      "Se elige ahora, al crear la partida. Desactivadas por defecto. Activarlas pide confirmar una advertencia; luego puedes cambiarlo en los ajustes de memoria de la partida, siempre con la misma advertencia.",
+    settingsTitle: "Herramientas: valor por defecto de partidas y chats nuevos",
+    settingsHint: "Las partidas nuevas y los chats Chat / Agente nuevos empiezan con esta elección (puedes cambiarla en cada uno). Al activarla se muestra una advertencia.",
+    defaultToggle: "Herramientas activas por defecto",
+    thisGame: "Herramientas en esta partida",
+    thisGameHint: "Activarlas muestra la advertencia; desactivarlas es inmediato. Las partidas que importes o sincronices siempre empiezan con las herramientas desactivadas.",
+    chatHint: "Chat agente = el modelo puede usar tus herramientas. Se elige aquí al crear el chat; activarlo muestra una advertencia.",
+  },
+  avatar: {
+    title: "Avatar controlado por el modelo",
+    intro: "El modelo puede cambiar la expresión del personaje y moverlo (asentir, negar con la cabeza, saltar, temblar…) mientras escribe. La animación se hace sobre el sprite 2D.",
+    modelControl: "Dejar que el modelo controle el avatar",
+    modelControlHelp:
+      "Activado: al modelo se le dice qué expresiones ofrece el paquete de sprites y escribe pequeñas etiquetas ocultas. Si no escribe ninguna, se usa el clasificador de palabras. Desactivado: solo el clasificador y ningún texto extra en el prompt.",
+    motion: "Animaciones (respirar, parpadear, hablar, gestos)",
+    format:
+      "Formato de las etiquetas (se ocultan del texto): [expr:happy], [expr:Nombre=angry], [anim:nod], [anim:Nombre=jump]. Gestos: nod, shake, jump, tremble, bow, lean. El parpadeo necesita un sprite llamado blink / eyes_closed.",
+  },
   gameTools: {
     title: "Herramientas en modo juego",
     intro:

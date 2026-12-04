@@ -8,11 +8,15 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_MEMORY_SETTINGS, type MemorySettings } from "../game/types";
 import type { LanguagePreference } from "../i18n";
 import { DEFAULT_IMAGE_SETTINGS, type ImageSettings } from "../images/types";
+import { normalizeToolsDefault } from "../chat/toolsGate";
 import { DEFAULT_RAG_SETTINGS, type RagSettings } from "../rag/types";
 
 /** v0.5: tools in game mode. */
 export interface GameToolsSettings {
+  /** v0.5.1: default for NEW games and chats (the choice is made at creation). Turned on only through the warning. */
   enabled: boolean;
+  /** When the warning was confirmed for `enabled` (0 = never). */
+  confirmedAt: number;
   /** Max tool calls before each narration. */
   maxSteps: number;
   /** Built-in tools that read this game's memory / lorebook. */
@@ -20,7 +24,7 @@ export interface GameToolsSettings {
   /** Also the installed tools (☰ → Tools). */
   installed: boolean;
 }
-export const DEFAULT_GAME_TOOLS: GameToolsSettings = { enabled: false, maxSteps: 2, builtins: true, installed: false };
+export const DEFAULT_GAME_TOOLS: GameToolsSettings = { enabled: false, confirmedAt: 0, maxSteps: 2, builtins: true, installed: false };
 
 /** v0.5: visual novel mode. */
 export interface VnSettings {
@@ -31,6 +35,15 @@ export interface VnSettings {
   avatarsInChat: boolean;
 }
 export const DEFAULT_VN_SETTINGS: VnSettings = { enabled: false, pageChars: 320, avatarsInChat: true };
+
+/** v0.5.1: avatar driven by the model (tags in its text) and its motion. */
+export interface AvatarSettings {
+  /** Ask the model for [expr:…] / [anim:…] tags and use them (falls back to the keyword classifier). */
+  modelControl: boolean;
+  /** Idle breathing / blinking, talking movement and gestures. */
+  motion: boolean;
+}
+export const DEFAULT_AVATAR_SETTINGS: AvatarSettings = { modelControl: true, motion: true };
 
 /** v0.5: LAN sync. */
 export interface SyncSettings {
@@ -142,6 +155,7 @@ export interface SettingsState {
   gameTools: GameToolsSettings;
   /** v0.5: visual novel mode. */
   vn: VnSettings;
+  avatar: AvatarSettings;
   /** v0.5: LAN sync (this device as a server / client). */
   sync: SyncSettings;
   update: (fn: (s: SettingsState) => Partial<SettingsState>) => void;
@@ -202,6 +216,7 @@ export const defaultSettings: Omit<SettingsState, "update"> = {
   rag: DEFAULT_RAG_SETTINGS,
   gameTools: DEFAULT_GAME_TOOLS,
   vn: DEFAULT_VN_SETTINGS,
+  avatar: DEFAULT_AVATAR_SETTINGS,
   sync: DEFAULT_SYNC_SETTINGS,
 };
 
@@ -228,8 +243,9 @@ export const useSettings = create<SettingsState>()(
           images: { ...current.images, ...(p.images ?? {}) },
           voice: { ...current.voice, ...(p.voice ?? {}) },
           rag: { ...current.rag, ...(p.rag ?? {}) },
-          gameTools: { ...current.gameTools, ...(p.gameTools ?? {}) },
+          gameTools: normalizeToolsDefault({ ...current.gameTools, ...(p.gameTools ?? {}) }),
           vn: { ...current.vn, ...(p.vn ?? {}) },
+          avatar: { ...current.avatar, ...(p.avatar ?? {}) },
           sync: { ...current.sync, ...(p.sync ?? {}) },
         };
       },

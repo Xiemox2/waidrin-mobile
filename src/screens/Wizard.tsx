@@ -11,7 +11,8 @@ import WizardStep from "../components/WizardStep";
 import { useSettings } from "../settings/store";
 import { colors } from "../theme";
 import BackendSettings from "./BackendSettings";
-import { useGameExtras } from "../game/store";
+import { ToolsToggle } from "../components/ToolsToggle";
+import { updateExtras, useGameExtras } from "../game/store";
 import { ProtagonistCardPicker } from "./Cards";
 
 type StepProps = { onNext: () => void; onBack: () => void };
@@ -19,6 +20,7 @@ type StepProps = { onNext: () => void; onBack: () => void };
 export function Welcome({ onNext }: { onNext: () => void }) {
   const { t } = useTranslation();
   const kind = useSettings((s) => s.activeBackend);
+  const toolsOn = useGameExtras((s) => s.toolsEnabled === true);
   const kindLabel = { api: t("backend.kindApi"), lan: t("backend.kindLan"), device: t("backend.kindDevice") }[kind];
   return (
     <View style={{ flex: 1, padding: 24, justifyContent: "center" }}>
@@ -26,6 +28,15 @@ export function Welcome({ onNext }: { onNext: () => void }) {
       <Text style={[styles.heading, { textAlign: "center", fontSize: 36, marginTop: 16 }]}>{t("welcome.title")}</Text>
       <Text style={[styles.text, { textAlign: "center", color: colors.cyan, marginBottom: 16 }]}>{t("welcome.subtitle")}</Text>
       <Text style={[styles.text, { textAlign: "center", marginBottom: 24 }]}>{t("welcome.description")}</Text>
+      <Card>
+        <Label>{t("toolsWarning.gameTitle")}</Label>
+        <ToolsToggle
+          label={t("toolsWarning.gameToggle")}
+          value={toolsOn}
+          onApply={(on) => updateExtras((e) => ({ ...e, toolsEnabled: on }))}
+        />
+        <Muted>{t("toolsWarning.gameHint")}</Muted>
+      </Card>
       <Button title={t("welcome.start")} onPress={onNext} />
       <Muted>{t("welcome.activeBackend", { name: kindLabel })}</Muted>
     </View>

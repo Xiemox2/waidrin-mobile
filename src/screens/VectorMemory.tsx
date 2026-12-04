@@ -7,7 +7,9 @@ import { Alert, ScrollView, Text, View } from "react-native";
 import { deleteModel, downloadModel, formatSize, importModel, listModels, type ModelFile } from "../backends/device/models";
 import { confirmDestructive, errorMessage } from "../components/confirm";
 import { Button, Card, Field, Heading, Label, Muted, NumberField, Segmented, Toggle, styles } from "../components/ui";
-import { useRuntime } from "../game/store";
+import { gameToolsOn } from "../chat/toolsGate";
+import { ToolsToggle } from "../components/ToolsToggle";
+import { updateExtras, useGameExtras, useRuntime } from "../game/store";
 import { embeddingsLoaded, unloadEmbeddings } from "../rag/embedder";
 import { reindexCurrentGame, searchMemory, useRag } from "../rag/service";
 import { type RagSettings, SUGGESTED_EMBEDDING_MODELS } from "../rag/types";
@@ -18,6 +20,7 @@ export default function VectorMemory() {
   const { t } = useTranslation();
   const rag = useSettings((s) => s.rag);
   const tools = useSettings((s) => s.gameTools);
+  const toolsEnabled = useGameExtras((s) => s.toolsEnabled);
   const memory = useSettings((s) => s.memory);
   const update = useSettings((s) => s.update);
   const status = useRag((s) => s);
@@ -198,7 +201,9 @@ export default function VectorMemory() {
       <Heading>{t("gameTools.title")}</Heading>
       <Card>
         <Muted>{t("gameTools.intro")}</Muted>
-        <Toggle label={t("gameTools.enabled")} value={tools.enabled} onChange={(enabled) => setTools({ enabled })} />
+        <Label>{t("toolsWarning.thisGame")}</Label>
+        <ToolsToggle value={gameToolsOn(toolsEnabled)} onApply={(on) => updateExtras((e) => ({ ...e, toolsEnabled: on }))} />
+        <Muted>{t("toolsWarning.thisGameHint")}</Muted>
         <Toggle label={t("gameTools.builtins")} value={tools.builtins} onChange={(builtins) => setTools({ builtins })} />
         <Toggle label={t("gameTools.installed")} value={tools.installed} onChange={(installed) => setTools({ installed })} />
         <NumberField label={t("gameTools.maxSteps")} value={tools.maxSteps} onChange={(maxSteps) => setTools({ maxSteps: Math.max(1, Math.min(5, maxSteps)) })} />

@@ -13,6 +13,7 @@ import { chatInputBudget, getChatTransport } from "./deviceTransport";
 import { cleanGroupReply, groupHistoryFor, groupMembers, groupSystemPrompt, isGroup, pickSpeakers } from "./group";
 import { buildSystemPrompt, dropDanglingToolCalls, trimHistory } from "./prompt";
 import { ChatManager } from "./sessions";
+import { chatAvatarInstructions } from "../avatar/prompt";
 import { getState } from "@waidrin/engine";
 import { builtinContext } from "../game/gameTools";
 import { BUILTIN_TOOLS, isBuiltin, runBuiltinTool } from "./builtinTools";
@@ -44,7 +45,7 @@ function timeZone(): string {
 export async function sendChat(
   session: ChatSession,
   confirm: ConfirmTool,
-  onUpdate: (produced: ChatMessage[], streaming: string) => void,
+  onUpdate: (produced: ChatMessage[], streaming: string, speakerId?: string) => void,
   signal: AbortSignal,
   speakers?: CharacterCard[],
 ): Promise<ChatMessage[]> {
@@ -79,18 +80,18 @@ export async function sendChat(
 
     const members = groupMembers(session);
     if (!isGroup(session)) {
-      const system = buildSystemPrompt({ card: session.card, userName: session.userName, extra: session.systemExtra, agent: tools.length > 0 });
-      return runOne(system, cleanHistory, onUpdate);
+      const system = buildSystemPrompt({ card: session.card, userName: session.userName, extra: session.systemExtra, agent: tools.length > 0, avatar: chatAvatarInstructions(session.card) });
+      return runOne(system, cleanHistory, (p, s) => onUpdate(p, s, session.card?.id));
     }
 
     const lastUser = [...session.messages].reverse().find((m) => m.role === "user");
     const order = speakers ?? pickSpeakers(members, session.turnMode ?? "roundRobin", session.messages, lastUser?.content ?? "");
     const all: ChatMessage[] = [];
     for (const speaker of order) {
-      const system = groupSystemPrompt({ speaker, members, userName: session.userName, extra: session.systemExtra, agent: tools.length > 0 });
+      const system = groupSystemPrompt({ speaker, members, userName: session.userName, extra: session.systemExtra, agent: tools.length > 0, avatar: chatAvatarInstructions(speaker) });
       const history = groupHistoryFor(speaker.id, [...cleanHistory, ...all], session.userName, members[0]?.id);
       const tag = (ms: ChatMessage[]) => ms.map((m) => ({ ...m, speakerId: speaker.id, speakerName: speaker.name }));
-      const produced = await runOne(system, history, (p, streaming) => onUpdate([...all, ...tag(p)], streaming));
+      const produced = await runOne(system, history, (p, streaming) => onUpdate([...all, ...tag(p)], streaming, speaker.id));
       all.push(...tag(produced).map((m) => (m.role === "assistant" && !m.toolCalls?.length ? { ...m, content: cleanGroupReply(speaker.name, m.content) } : m)));
       onUpdate([...all], "");
     }

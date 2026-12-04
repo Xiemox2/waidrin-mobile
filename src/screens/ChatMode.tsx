@@ -11,11 +11,16 @@ import { Button, Card, Field, Heading, Label, Muted, Segmented, styles, Toggle }
 import { type ConfirmTool, chats, sendChat } from "../chat/controller";
 import { cardGreeting, dropDanglingToolCalls } from "../chat/prompt";
 import { useTools } from "../chat/toolStore";
+import { defaultToolsOn } from "../chat/toolsGate";
+import { ToolsToggle } from "../components/ToolsToggle";
 import { groupMembers, isGroup } from "../chat/group";
 import type { ChatMessage, ChatMeta, ChatSession, GroupTurnMode } from "../chat/types";
 import { DictationButton } from "../voice/Dictation";
 import { speak } from "../voice/service";
-import { useAvatar } from "../vn/library";
+import { spriteFor, useAvatar, useSprites } from "../vn/library";
+import { liveExpression } from "../avatar/expression";
+import { Avatar2D } from "../avatar/AvatarStage";
+import { useAvatarLive } from "../avatar/useAvatarLive";
 import { pickCharacterCard } from "../game/cardImport";
 import { useGameExtras, useRuntime } from "../game/store";
 import type { CharacterCard } from "../game/types";
@@ -61,7 +66,7 @@ function NewChat({ onCreated }: { onCreated: (s: ChatSession) => void }) {
     setPicked((p) => (p.some((x) => x.id === c.id) ? p.filter((x) => x.id !== c.id) : [...p, c]));
   const [name, setName] = useState("");
   const [userName, setUserName] = useState("");
-  const [agent, setAgent] = useState(false);
+  const [agent, setAgent] = useState(() => defaultToolsOn(useSettings.getState().gameTools));
   const [working, setWorking] = useState(false);
 
   const create = async () => {
@@ -144,7 +149,8 @@ function NewChat({ onCreated }: { onCreated: (s: ChatSession) => void }) {
       />
       <Field label={t("chatMode.name")} value={name} onChangeText={setName} autoCapitalize="sentences" placeholder={card?.name ?? ""} />
       <Field label={t("chatMode.userName")} value={userName} onChangeText={setUserName} autoCapitalize="words" />
-      <Toggle label={t("chatMode.agent")} value={agent} onChange={setAgent} />
+      <ToolsToggle label={t("chatMode.agent")} value={agent} onApply={(on) => setAgent(on)} />
+      <Muted>{t("toolsWarning.chatHint")}</Muted>
       <Button title={t("chatMode.newChat")} loading={working} onPress={create} />
     </Card>
   );
@@ -253,10 +259,14 @@ function ToolBubble({ message, result }: { message: ChatMessage; result: Map<str
 }
 
 /** v0.5: small round avatar of the character (card image, sprite or game image). */
-function Avatar({ name, cardAvatar }: { name: string | null; cardAvatar?: string }) {
+function Avatar({ name, cardAvatar, raw }: { name: string | null; cardAvatar?: string; raw?: string }) {
   const show = useSettings((s) => s.vn.avatarsInChat);
+  const modelControl = useSettings((s) => s.avatar.modelControl);
+  const sets = useSprites((s) => s.sets);
   const found = useAvatar(name);
-  const uri = cardAvatar ?? found;
+  // v0.5.1: the expression of this message (model tag, else the keyword classifier) when a sprite pack has it.
+  const sprite = name && raw ? spriteFor(sets, name, liveExpression(raw, name, modelControl).expression) : null;
+  const uri = sprite ?? cardAvatar ?? found;
   if (!show || !uri) return null;
   return <Image source={{ uri }} style={{ width: 36, height: 36, borderRadius: 18, marginRight: 8, backgroundColor: colors.panelAlt }} />;
 }
@@ -284,7 +294,7 @@ function MessageView({ message, results, userName, session }: { message: ChatMes
     <View style={{ marginBottom: 10, paddingHorizontal: spacing(1) }}>
       {speaker ? (
         <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 2 }}>
-          <Avatar name={speaker.name} cardAvatar={speaker.avatar} />
+          <Avatar name={speaker.name} cardAvatar={speaker.avatar} raw={message.id === "streaming" ? undefined : message.content} />
           {label}
         </View>
       ) : (
@@ -300,11 +310,26 @@ function MessageView({ message, results, userName, session }: { message: ChatMes
   );
 }
 
+/** v0.5.1: live avatar at the top of the chat (expression + gestures driven by the model). */
+function LiveHeader({ speaker, raw, streaming, messageKey, open, onToggle }: { speaker: CharacterCard; raw: string; streaming: boolean; messageKey: string; open: boolean; onToggle: () => void }) {
+  const show = useSettings((s) => s.vn.avatarsInChat);
+  const live = useAvatarLive({ raw, name: speaker.name, streaming, messageKey });
+  const uri = live.uri ?? speaker.avatar ?? null;
+  if (!show || !uri) return null;
+  return (
+    <Pressable onPress={onToggle} style={{ alignItems: "center", backgroundColor: colors.panel, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+      <Avatar2D uri={uri} blinkUri={live.blinkUri} expression={live.expression} gesture={live.gesture} talking={live.talking} motion={live.motion} style={{ width: "100%", height: open ? 170 : 56 }} />
+    </Pressable>
+  );
+}
+
 function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => void }) {
   const { t } = useTranslation();
   const [session, setSession] = useState(initial);
   const [live, setLive] = useState<ChatMessage[]>([]);
   const [streaming, setStreaming] = useState("");
+  const [streamSpeaker, setStreamSpeaker] = useState<string | undefined>(undefined);
+  const [headerOpen, setHeaderOpen] = useState(true);
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -346,10 +371,11 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
       produced = await sendChat(
         base,
         confirmTool,
-        (p, s) => {
+        (p, s, speakerId) => {
           liveRef.current = [...p];
           setLive([...p]);
           setStreaming(s);
+          setStreamSpeaker(speakerId);
         },
         ac.signal,
         speakers,
@@ -377,6 +403,7 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
       liveRef.current = [];
       setLive([]);
       setStreaming("");
+      setStreamSpeaker(undefined);
       setRunning(false);
       controller.current = null;
     }
@@ -384,7 +411,12 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
 
   const all = [...session.messages, ...live];
   const results = new Map(all.filter((m) => m.role === "tool" && m.toolCallId).map((m) => [m.toolCallId as string, m]));
-  const data = streaming ? [...all, { id: "streaming", role: "assistant" as const, content: streaming, at: 0 }] : all;
+  const streamingMsg: ChatMessage = { id: "streaming", role: "assistant", content: streaming, at: 0, speakerId: streamSpeaker, speakerName: streamSpeaker ? groupMembers(session).find((c) => c.id === streamSpeaker)?.name : undefined };
+  const data = streaming ? [...all, streamingMsg] : all;
+  // v0.5.1: the live avatar header shows whoever is speaking (streaming) or spoke last.
+  const lastReply = [...all].reverse().find((m) => m.role === "assistant" && !m.toolCalls?.length && !m.error && m.content);
+  const headSpeaker =
+    groupMembers(session).find((c) => c.id === (streaming ? streamSpeaker ?? session.card?.id : lastReply?.speakerId ?? session.card?.id)) ?? session.card ?? null;
 
   return (
     <View style={{ flex: 1 }}>
@@ -399,9 +431,19 @@ function ChatRoom({ initial, onBack }: { initial: ChatSession; onBack: () => voi
           <Text style={{ color: colors.gold, fontSize: 18 }}>⚙</Text>
         </Pressable>
       </View>
+      {headSpeaker ? (
+        <LiveHeader
+          speaker={headSpeaker}
+          raw={streaming || lastReply?.content || ""}
+          streaming={!!streaming}
+          messageKey={streaming ? `stream:${session.messages.length}:${headSpeaker.id}` : (lastReply?.id ?? "none")}
+          open={headerOpen}
+          onToggle={() => setHeaderOpen(!headerOpen)}
+        />
+      ) : null}
       {showSettings && (
         <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={{ padding: spacing(3) }} keyboardShouldPersistTaps="handled">
-          <Toggle label={t("chatMode.agent")} value={session.agent} onChange={(v) => persist({ ...session, agent: v })} />
+          <ToolsToggle label={t("chatMode.agent")} value={session.agent} onApply={(on) => persist({ ...session, agent: on })} />
           {isGroup(session) && (
             <>
               <Label>{t("group.turnMode")}</Label>

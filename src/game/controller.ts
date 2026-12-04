@@ -3,6 +3,7 @@
 
 import { abort, getState, initialState, reset, useStateStore } from "@waidrin/engine";
 import Constants from "expo-constants";
+import { defaultToolsOn } from "../chat/toolsGate";
 import { deleteVectorStore, indexCurrentGame, loadVectorStore, saveVectorStore } from "../rag/service";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
@@ -128,7 +129,9 @@ export async function newGame(name?: string): Promise<void> {
     useGameExtras.setState(defaultExtras(lang()), true);
   });
   // reset() also resets the language; activateBackend() restored it, so use it for category names.
-  useGameExtras.setState(defaultExtras(lang()), true);
+  // v0.5.1: tools start at the default chosen in Settings (only ever on through the warning);
+  // the wizard's first screen can change it for this game.
+  useGameExtras.setState({ ...defaultExtras(lang()), toolsEnabled: defaultToolsOn(getSettings().gameTools) }, true);
   const meta = await saves.create(name?.trim() || (await defaultName()), currentData());
   await setCurrent(meta);
 }

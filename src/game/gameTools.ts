@@ -3,6 +3,7 @@
 // call the built-in tools (story memory, lorebook) and optionally the installed ones; its
 // notes go into the narration prompt. Network tools run only if confirmation is off.
 
+import { stripAvatarTags } from "../avatar/tags";
 import { getState } from "@waidrin/engine";
 import { fetch as expoFetch } from "expo/fetch";
 import { runAgentTurn, type ToolMode } from "../chat/agent";
@@ -12,6 +13,7 @@ import { enabledTools, useTools } from "../chat/toolStore";
 import { executeTool, type ToolManifest, usesNetwork } from "../chat/tools";
 import { searchMemory } from "../rag/service";
 import { getSettings } from "../settings/store";
+import { gameToolsOn } from "../chat/toolsGate";
 import { getExtras } from "./store";
 
 export function builtinContext() {
@@ -32,12 +34,12 @@ export async function runAnyTool(tool: ToolManifest, args: unknown, allowNetwork
 /** The research step. Returns notes for the narration prompt ("" if none / failed). */
 export async function researchBeforeNarration(action: string, signal: AbortSignal): Promise<string> {
   const s = getSettings().gameTools;
-  if (!s.enabled) return "";
+  if (!gameToolsOn(getExtras().toolsEnabled)) return "";
   const tools = [...(s.builtins ? BUILTIN_TOOLS : []), ...(s.installed ? enabledTools() : [])];
   if (tools.length === 0) return "";
   const state = getState();
   const last = [...state.events].reverse().find((e) => e.type === "narration");
-  const user = `${last && last.type === "narration" ? `Last part of the story:\n${last.text.slice(-800)}\n\n` : ""}Player's action: ${action}`;
+  const user = `${last && last.type === "narration" ? `Last part of the story:\n${stripAvatarTags(last.text).slice(-800)}\n\n` : ""}Player's action: ${action}`;
   const toolsState = useTools.getState();
   const run = (mode: ToolMode) =>
     runAgentTurn({

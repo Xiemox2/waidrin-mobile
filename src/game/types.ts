@@ -137,6 +137,11 @@ export interface GameExtrasData {
   timeline?: Timeline;
   /** v0.5: World Info sticky / cooldown state. */
   loreTimers?: Record<string, LoreTimer>;
+  /**
+   * v0.5.1: tools in game mode, chosen when the game is created (through the warning).
+   * Missing = off. Never imported from a ZIP / sync: imported games start with tools off.
+   */
+  toolsEnabled?: boolean;
 }
 
 export type StyleLength = "default" | "short" | "medium" | "long";
